@@ -21,6 +21,7 @@ struct SessionDetailView: View {
                         sessionId: s.id,
                         status: s.status,
                         focusToken: store.terminalFocusRequest,
+                        holdFocus: store.renamingId != nil || store.renamingGroupId != nil,
                         registry: store.terminals
                     )
                     .padding(.top, 18)
@@ -248,6 +249,8 @@ struct TerminalHost: NSViewRepresentable {
     /// Included so the view updates when the registry replaces the terminal (restart / resume).
     let status: SessionStatus
     let focusToken: Int
+    /// A name field is being edited: the terminal leaves keyboard focus to it.
+    let holdFocus: Bool
     let registry: TerminalRegistry
 
     final class Coordinator {
@@ -281,7 +284,7 @@ struct TerminalHost: NSViewRepresentable {
         }
         // T-2: take focus only when explicitly requested (selection, new session),
         // never on background status updates.
-        if let term, context.coordinator.lastFocusToken != focusToken {
+        if let term, !holdFocus, context.coordinator.lastFocusToken != focusToken {
             context.coordinator.lastFocusToken = focusToken
             DispatchQueue.main.async { term.window?.makeFirstResponder(term) }
         }
