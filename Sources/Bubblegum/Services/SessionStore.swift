@@ -42,6 +42,9 @@ final class SessionStore: ObservableObject {
     @Published var confirmDeleteId: UUID?
     /// The session whose Session Info popover is open.
     @Published private(set) var infoSessionId: UUID?
+    /// A just-created session whose name goes into edit mode once the "start a group" sheet
+    /// offered for it closes (BUB-8).
+    private var pendingRenameId: UUID?
     /// Group heading being renamed inline.
     @Published var renamingGroupId: UUID?
     /// Group waiting for the Delete group confirmation.
@@ -233,7 +236,17 @@ final class SessionStore: ObservableObject {
         sessions.append(s)
         query = ""
         if let groupId { setCollapsed(groupId, false) }
-        select(s.id, focusTerminal: true)
+        // BUB-8: the new row's name starts in edit mode, so the session can be named right away;
+        // the terminal takes focus once the name is saved or cancelled. When the "start a group"
+        // sheet is offered, editing starts after it closes.
+        renamingInHeader = false
+        if firstInFolder {
+            renamingId = nil
+            pendingRenameId = s.id
+        } else {
+            renamingId = s.id
+        }
+        select(s.id, focusTerminal: false)
         persist()
         if firstInFolder {
             groupSheet = GroupSheetRequest(mode: .newFolder, sessionId: s.id, suggestedName: SessionNaming.defaultName(for: directory))
@@ -279,7 +292,8 @@ final class SessionStore: ObservableObject {
             $0.lastMessage = nil
             if !resume { $0.claudeSessionId = claudeId; $0.modelInfo = nil }
         }
-        if id == selectedId { terminalFocusRequest += 1 }
+        // Not while its new name is being typed (or about to be, see `pendingRenameId`).
+        if id == selectedId && renamingId != id && pendingRenameId != id { terminalFocusRequest += 1 }
     }
 
     /// S-7: "Resume" on an ended session.
@@ -446,7 +460,17 @@ final class SessionStore: ObservableObject {
 
     func closeGroupSheet() {
         groupSheet = nil
-        terminalFocusRequest += 1
+        focusAfterGroupSheet()
+    }
+
+    /// The terminal, or the name of the session just created (BUB-8) when the sheet was offered for it.
+    private func focusAfterGroupSheet() {
+        defer { pendingRenameId = nil }
+        if let id = pendingRenameId, session(id) != nil {
+            beginRename(id)
+        } else {
+            terminalFocusRequest += 1
+        }
     }
 
     /// Creates the group from the sheet and moves the session into it when asked.
@@ -460,7 +484,7 @@ final class SessionStore: ObservableObject {
         }
         groupSheet = nil
         persist()
-        terminalFocusRequest += 1
+        focusAfterGroupSheet()
         return true
     }
 

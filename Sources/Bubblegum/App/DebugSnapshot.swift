@@ -22,6 +22,14 @@ enum DebugSnapshot {
                 case "search": store.query = "pa"
                 case "clear": store.query = ""; store.showQuickSwitcher = false
                 case "rename": store.beginRename()
+                case "blank": store.startBlankSession()
+                case "project": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory())
+                case "closegroupsheet": store.closeGroupSheet()
+                case "responder":
+                    let r = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 })?.firstResponder
+                    let field = (r as? NSTextView)?.isFieldEditor == true ? " (field editor: \((r as? NSTextView)?.string ?? ""))" : ""
+                    try? "renaming=\(store.renamingId == store.selectedId) \(r.map { String(describing: type(of: $0)) } ?? "nil")\(field)"
+                        .write(toFile: "\(prefix)-responder-\(UUID().uuidString.prefix(4)).txt", atomically: true, encoding: .utf8)
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
                 case "down": store.newSessionIndex += 1
