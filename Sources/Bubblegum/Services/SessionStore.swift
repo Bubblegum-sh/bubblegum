@@ -58,6 +58,8 @@ final class SessionStore: ObservableObject {
     @Published private(set) var newSessionGroupId: UUID?
     /// Incremented to ask the sidebar to focus the search field (⌘F).
     @Published private(set) var searchFocusRequest = 0
+    /// Incremented to ask the main window to open Settings (a Quick session whose folder is gone).
+    @Published private(set) var settingsOpenRequest = 0
     /// Incremented to ask the terminal host to take keyboard focus (T-2).
     @Published private(set) var terminalFocusRequest = 0
 
@@ -65,13 +67,15 @@ final class SessionStore: ObservableObject {
     let git = GitMonitor()
     let notifier = Notifier()
     let paths: AppPaths
+    let settings: AppSettings
     private let installer: HookInstaller
     private var watcher: HookEventWatcher?
     private var started = false
     private var mouseDownMonitor: Any?
 
-    init(paths: AppPaths = .standard) {
+    init(paths: AppPaths = .standard, settings: AppSettings) {
         self.paths = paths
+        self.settings = settings
         self.installer = HookInstaller(paths: paths)
         LegacyMigration.run(paths: paths) // from "Flamingo" / "Terminal Flamingo": data folder + hook paths
         installer.updateScriptIfOutdated()
@@ -200,12 +204,21 @@ final class SessionStore: ObservableObject {
         createSession(directory: path, groupId: groupId)
     }
 
-    /// Blank session (⌘N): no project, starts in the home folder.
-    func startBlankSession() {
+    /// Quick session (⌘N): no project, starts in the Quick session folder from Settings
+    /// (~/Documents by default). If that folder is gone, Settings opens with the row highlighted.
+    func startQuickSession() {
+        let folder = settings.quickSessionFolder
+        guard RecentProjects.directoryExists(folder) else {
+            showNewSession = false
+            newSessionGroupId = nil
+            settings.quickFolderMissing = true
+            settingsOpenRequest += 1
+            return
+        }
         let groupId = takeNewSessionGroup()
         showNewSession = false
-        let name = SessionNaming.unique(SessionNaming.blankSessionName, existing: sessions.map(\.name))
-        createSession(directory: NSHomeDirectory(), name: name, groupId: groupId)
+        let name = SessionNaming.unique(SessionNaming.quickSessionName, existing: sessions.map(\.name))
+        createSession(directory: folder, name: name, groupId: groupId, quick: true)
     }
 
     /// Open project… (⌘O): folder picker.
@@ -225,12 +238,12 @@ final class SessionStore: ObservableObject {
         createSession(directory: url.path, groupId: groupId)
     }
 
-    func createSession(directory: String, name: String? = nil, groupId: UUID? = nil) {
+    func createSession(directory: String, name: String? = nil, groupId: UUID? = nil, quick: Bool = false) {
         let name = name ?? SessionNaming.unique(SessionNaming.defaultName(for: directory), existing: sessions.map(\.name))
         let groupId = group(groupId)?.id
-        // First session in a folder (not a blank one in ~, not one already put in a group):
-        // offer to start a group for it.
-        let firstInFolder = groupId == nil && directory != NSHomeDirectory() && sessionCount(inFolder: directory) == 0
+        // First session in a folder (not a quick one, not one in ~, not one already put in a
+        // group): offer to start a group for it.
+        let firstInFolder = !quick && groupId == nil && directory != NSHomeDirectory() && sessionCount(inFolder: directory) == 0
         let s = Session(name: name, directory: directory, groupId: groupId,
                         order: GroupOps.nextOrder(in: groupId, sessions: sessions), status: .paused)
         sessions.append(s)
@@ -282,8 +295,9 @@ final class SessionStore: ObservableObject {
         if !resume { s.claudeSessionId = UUID().uuidString.lowercased() }
         let claudeId = s.claudeSessionId
         terminals.start(s, resume: resume)
-        // Every project session start updates recents (blank sessions in ~ are skipped).
-        recents.record(path: s.directory)
+        // Every project session start updates recents (sessions in ~ or in the Quick session
+        // folder are skipped).
+        recents.record(path: s.directory, skipping: [settings.quickSessionFolder])
         saveRecents()
         mutate(id) {
             $0.status = .starting

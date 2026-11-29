@@ -453,6 +453,13 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         #expect(r.visible().map(\.path) == ["/code/api", "/code/parser"])
     }
 
+    @Test func quickSessionFolderIsNotRecorded() {
+        var r = RecentProjects()
+        r.record(path: home + "/Documents", at: now, home: home, skipping: [home + "/Documents/"])
+        r.record(path: "/code/api", at: now, home: home, skipping: [home + "/Documents"])
+        #expect(r.entries.map(\.path) == ["/code/api"])
+    }
+
     @Test func homeFolderIsNotRecorded() {
         var r = RecentProjects()
         r.record(path: home, at: now, home: home)
@@ -502,8 +509,8 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         #expect(RecentProjects.meta(sessionCount: 0, lastOpened: n.addingTimeInterval(-20), now: n, calendar: cal) == "just now")
     }
 
-    @Test func blankSessionNames() {
-        #expect(SessionNaming.unique(SessionNaming.blankSessionName, existing: ["Blank session"]) == "Blank session 2")
+    @Test func quickSessionNames() {
+        #expect(SessionNaming.unique(SessionNaming.quickSessionName, existing: ["Quick session"]) == "Quick session 2")
     }
 }
 

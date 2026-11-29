@@ -7,6 +7,7 @@ struct ContentView: View {
 
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let theme = settings.theme
@@ -52,6 +53,7 @@ struct ContentView: View {
         .onAppear { applyTerminalAppearance() }
         .onChange(of: settings.appearance) { _, _ in applyTerminalAppearance() }
         .onChange(of: settings.fontSize) { _, _ in applyTerminalAppearance() }
+        .onChange(of: store.settingsOpenRequest) { _, _ in openSettings() }
         .sheet(isPresented: $store.showHookSheet) {
             HookSetupSheet()
                 .environment(\.theme, theme)

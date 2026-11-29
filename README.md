@@ -18,7 +18,7 @@ the list tidy with search, rename and archive.
 - **Model and effort** of the last answer in the header, e.g. *Opus 5.5 · High effort*.
 - **Session Info** (right-click a session, or Session › Session Info): model and effort, when it started, active time, and token use (input, output, cache read, subagents included).
 - **Branch switcher** in the toolbar: see the session folder's git branch and uncommitted changes, search local and remote branches, switch, or create a new branch.
-- **New session sheet** (⌘T): open a project folder, start a blank session, or reopen one of your recent projects with ⌘1–⌘9. A new session's name opens for editing right away, so you can name it before you start.
+- **New session sheet** (⌘T): open a project folder, start a quick session (no project; starts in ~/Documents, or the folder set in Settings), or reopen one of your recent projects with ⌘1–⌘9. A new session's name opens for editing right away, so you can name it before you start.
 - **Session groups:** sort sessions into named, coloured groups. Collapse a group and a dot still tells you when a session in it needs you. Drag sessions between groups, reorder them, or drag groups to reorder; start a new session straight into a group from its menu.
 - **Organize:** rename (click away to save), archive, delete; search all sessions (⌘F) or jump to one with the quick switcher (⌘K).
 - **Export** a session's whole conversation as a Markdown file (⇧⌘E).
@@ -42,8 +42,8 @@ You need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed an
 
 | Shortcut | Action |
 | --- | --- |
-| ⌘T | New session (project, blank or recent) |
-| ⌘O / ⌘N | Open project… / Blank session |
+| ⌘T | New session (project, quick or recent) |
+| ⌘O / ⌘N | Open project… / Quick session |
 | ⌘K | Quick switcher |
 | ⌘F | Search sessions |
 | ⌘1 … ⌘9 | Select a session (or open a recent project in the New session sheet) |

@@ -1,12 +1,14 @@
 import AppKit
 import Combine
 import Foundation
+import BubblegumCore
 
 enum AppAppearance: String, CaseIterable {
     case dark, light
 }
 
-/// The two user settings (P-1), stored in UserDefaults and applied immediately (P-2).
+/// The user settings (P-1): theme, font size and the quick-session folder, stored in
+/// UserDefaults and applied immediately (P-2).
 @MainActor
 final class AppSettings: ObservableObject {
     static let fontRange = 10...24
@@ -32,10 +34,52 @@ final class AppSettings: ObservableObject {
 
     var theme: Theme { Theme.forAppearance(appearance) }
 
+    /// BUB-11: where a Quick session (⌘N) starts. Defaults to ~/Documents.
+    @Published var quickSessionFolder: String {
+        didSet {
+            if quickSessionFolder == Self.defaultQuickSessionFolder {
+                defaults.removeObject(forKey: Keys.quickSessionFolder)
+            } else {
+                defaults.set(quickSessionFolder, forKey: Keys.quickSessionFolder)
+            }
+            if RecentProjects.directoryExists(quickSessionFolder) { quickFolderMissing = false }
+        }
+    }
+
+    /// Set when a Quick session couldn't start because its folder is gone; Settings then
+    /// highlights the Quick session folder row until a folder that exists is picked.
+    @Published var quickFolderMissing = false
+
+    static var defaultQuickSessionFolder: String {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path
+            ?? (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+    }
+
+    var isDefaultQuickSessionFolder: Bool { quickSessionFolder == Self.defaultQuickSessionFolder }
+
+    func resetQuickSessionFolder() { quickSessionFolder = Self.defaultQuickSessionFolder }
+
+    /// Folder picker for the Quick session folder; keeps the current one on cancel.
+    func chooseQuickSessionFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose the folder Quick sessions start in"
+        let current = quickSessionFolder
+        let start = RecentProjects.directoryExists(current) ? current : NSHomeDirectory()
+        panel.directoryURL = URL(fileURLWithPath: start, isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        quickSessionFolder = url.path
+    }
+
     private let defaults: UserDefaults
     private enum Keys {
         static let appearance = "theme"
         static let fontSize = "terminalFontSize"
+        static let quickSessionFolder = "quickSessionFolder"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -44,6 +88,8 @@ final class AppSettings: ObservableObject {
         appearance = AppAppearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .dark
         let stored = defaults.integer(forKey: Keys.fontSize)
         fontSize = Self.fontRange.contains(stored) ? stored : Self.defaultFontSize
+        let folder = defaults.string(forKey: Keys.quickSessionFolder) ?? ""
+        quickSessionFolder = folder.isEmpty ? Self.defaultQuickSessionFolder : folder
     }
 
     /// The app used to be "Flamingo" (bundle id dev.flamingo.app) and before that "Terminal Flamingo"

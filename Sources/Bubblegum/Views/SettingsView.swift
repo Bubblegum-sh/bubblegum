@@ -1,8 +1,10 @@
 import SwiftUI
+import BubblegumCore
 
-/// P-1: exactly two settings, Theme and Font size, with a live terminal preview. Applies immediately (P-2).
+/// P-1: Theme, Font size and the Quick session folder, with a live terminal preview. Applies immediately (P-2).
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    private let labelWidth: CGFloat = 132
 
     var body: some View {
         let theme = settings.theme
@@ -11,7 +13,7 @@ struct SettingsView: View {
                 Text("Theme")
                     .font(.system(size: 13))
                     .foregroundStyle(theme.text2)
-                    .frame(width: 120, alignment: .leading)
+                    .frame(width: labelWidth, alignment: .leading)
                 Picker("Theme", selection: $settings.appearance) {
                     Text("Dark").tag(AppAppearance.dark)
                     Text("Light").tag(AppAppearance.light)
@@ -24,7 +26,7 @@ struct SettingsView: View {
                 Text("Font size")
                     .font(.system(size: 13))
                     .foregroundStyle(theme.text2)
-                    .frame(width: 120, alignment: .leading)
+                    .frame(width: labelWidth, alignment: .leading)
                 HStack(spacing: 4) {
                     stepButton("−", label: "Smaller (⌘−)", enabled: settings.fontSize > AppSettings.fontRange.lowerBound) {
                         settings.decreaseFont()
@@ -46,6 +48,8 @@ struct SettingsView: View {
                 Spacer()
             }
 
+            quickFolderRow(theme)
+
             preview(theme)
         }
         .padding(.horizontal, 28)
@@ -56,6 +60,63 @@ struct SettingsView: View {
         .tint(theme.accentFillC)
         .environment(\.theme, theme)
         .preferredColorScheme(theme.isDark ? .dark : .light)
+    }
+
+    /// BUB-11: where Quick sessions (⌘N) start. Highlighted when a Quick session couldn't
+    /// start because the folder is gone.
+    private func quickFolderRow(_ theme: Theme) -> some View {
+        let missing = settings.quickFolderMissing
+        return HStack(alignment: .top, spacing: 16) {
+            Text("Quick session folder")
+                .font(.system(size: 13))
+                .foregroundStyle(missing ? theme.accentTextC : theme.text2)
+                .frame(width: labelWidth, alignment: .leading)
+                .padding(.top, 6)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.text2)
+                            .accessibilityHidden(true)
+                        Text(Session.abbreviate(settings.quickSessionFolder))
+                            .font(.system(size: 12, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(theme.terminalC))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(missing ? theme.accentC : theme.borderC, lineWidth: missing ? 2 : 1))
+                    .help(settings.quickSessionFolder)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Quick session folder \(Session.abbreviate(settings.quickSessionFolder))")
+
+                    Button("Choose…") { settings.chooseQuickSessionFolder() }
+                        .controlSize(.regular)
+                }
+                if missing {
+                    Text("This folder no longer exists. Choose a new one.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.accentTextC)
+                }
+                if !settings.isDefaultQuickSessionFolder {
+                    HStack {
+                        Spacer()
+                        Button("Reset to \(Session.abbreviate(AppSettings.defaultQuickSessionFolder))") {
+                            settings.resetQuickSessionFolder()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.accentTextC)
+                    }
+                }
+            }
+        }
+        .onDisappear { settings.quickFolderMissing = false }
     }
 
     private func stepButton(_ title: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {

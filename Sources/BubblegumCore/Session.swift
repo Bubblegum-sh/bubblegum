@@ -162,7 +162,7 @@ public enum SessionNaming {
         return "\(base) \(n)"
     }
 
-    public static let blankSessionName = "Blank session"
+    public static let quickSessionName = "Quick session"
 
     /// Validates a rename. Returns the trimmed name, or nil when it must be rejected.
     public static func validatedRename(_ input: String) -> String? {
