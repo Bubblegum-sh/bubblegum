@@ -22,7 +22,7 @@ enum DebugSnapshot {
                 case "search": store.query = "pa"
                 case "clear": store.query = ""; store.showQuickSwitcher = false
                 case "rename": store.beginRename()
-                case "blank": store.startBlankSession()
+                case "quick": store.startQuickSession()
                 case "project": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory())
                 case "closegroupsheet": store.closeGroupSheet()
                 case "responder":

@@ -29,7 +29,7 @@ struct BubblegumApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = AppSettings()
-    lazy var store = SessionStore()
+    lazy var store = SessionStore(settings: settings)
     private var keyMonitor: Any?
 
     func applicationWillFinishLaunching(_ notification: Notification) {

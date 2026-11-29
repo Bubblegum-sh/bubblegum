@@ -1,9 +1,10 @@
 import SwiftUI
 import BubblegumCore
 
-/// S-1: the New session sheet (⌘T / "+"): Open project…, Blank session, Recent projects.
+/// S-1: the New session sheet (⌘T / "+"): Open project…, Quick session, Recent projects.
 struct NewSessionView: View {
     @EnvironmentObject private var store: SessionStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
     @FocusState private var filterFocused: Bool
 
@@ -31,16 +32,18 @@ struct NewSessionView: View {
                         title: "Open project…",
                         detail: "Choose a folder to work in",
                         hint: "⌘O",
+                        shortcut: "⌘O",
                         monoHint: false
                     ) { store.openProjectWithPicker() }
                     OptionCard(
-                        icon: "apple.terminal",
+                        icon: "bolt",
                         iconTint: theme.text2,
-                        title: "Blank session",
-                        detail: "No project — starts in your home folder",
-                        hint: "~ · ⌘N",
+                        title: "Quick session",
+                        detail: "No project — starts in \(quickFolderPhrase)",
+                        hint: "\(Session.abbreviate(settings.quickSessionFolder)) · ⌘N",
+                        shortcut: "⌘N",
                         monoHint: true
-                    ) { store.startBlankSession() }
+                    ) { store.startQuickSession() }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 18)
@@ -118,6 +121,13 @@ struct NewSessionView: View {
         }
     }
 
+    /// "your Documents folder", "your home folder", "your scratch folder".
+    private var quickFolderPhrase: String {
+        let path = settings.quickSessionFolder
+        if Session.abbreviate(path) == "~" { return "your home folder" }
+        return "your \(SessionNaming.defaultName(for: path)) folder"
+    }
+
     // MARK: Filter field (keyboard focus lives here so typing filters)
 
     private var filterField: some View {
@@ -188,6 +198,7 @@ private struct OptionCard: View {
     let title: String
     let detail: String
     let hint: String
+    let shortcut: String
     let monoHint: Bool
     let action: () -> Void
 
@@ -208,6 +219,8 @@ private struct OptionCard: View {
                     Text(hint)
                         .font(monoHint ? .system(size: 11, design: .monospaced) : .system(size: 11))
                         .foregroundStyle(theme.text3)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
             }
@@ -219,7 +232,7 @@ private struct OptionCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("\(title) (\(hint.replacingOccurrences(of: "~ · ", with: "")))")
+        .help("\(title) (\(shortcut))")
     }
 }
 

@@ -16,7 +16,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("t", modifiers: .command)
             Button("Open Project…") { store.openProjectWithPicker() }
                 .keyboardShortcut("o", modifiers: .command)
-            Button("Blank Session") { store.startBlankSession() }
+            Button("Quick Session") { store.startQuickSession() }
                 .keyboardShortcut("n", modifiers: .command)
         }
 

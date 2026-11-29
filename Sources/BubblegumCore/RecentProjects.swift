@@ -27,10 +27,11 @@ public struct RecentProjects: Codable, Equatable, Sendable {
         self.entries = entries
     }
 
-    /// Records a project session start. Blank sessions in the home folder are not recorded.
-    public mutating func record(path: String, at date: Date = Date(), home: String = NSHomeDirectory()) {
+    /// Records a project session start. Sessions in the home folder or in one of `skipping`
+    /// (the quick-session folder) are not recorded.
+    public mutating func record(path: String, at date: Date = Date(), home: String = NSHomeDirectory(), skipping: [String] = []) {
         let normalized = Self.normalize(path)
-        guard normalized != Self.normalize(home) else { return }
+        guard normalized != Self.normalize(home), !skipping.contains(where: { Self.normalize($0) == normalized }) else { return }
         entries.removeAll { Self.normalize($0.path) == normalized }
         entries.insert(RecentProject(path: normalized, lastOpened: date), at: 0)
         entries.sort { $0.lastOpened > $1.lastOpened }
