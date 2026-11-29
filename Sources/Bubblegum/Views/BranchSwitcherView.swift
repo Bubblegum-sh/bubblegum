@@ -83,6 +83,9 @@ struct BranchSwitcherPanel: View {
     @State private var newName = ""
     @FocusState private var searchFocused: Bool
     @FocusState private var newFocused: Bool
+    @FocusState private var footerFocused: Bool
+    @State private var tagHovered = false
+    @State private var tipVisible = false
 
     private enum Item: Identifiable {
         case label(String)
@@ -321,18 +324,21 @@ struct BranchSwitcherPanel: View {
                 Button { startCreating() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.text2)
-                        Text("New branch from ").foregroundStyle(theme.text1)
-                            + Text(currentName).font(monoFont).foregroundColor(theme.accentTextC)
-                            + Text("…").foregroundColor(theme.text1)
+                        Text("New branch from").foregroundStyle(theme.text1)
+                        CurrentBranchTag(active: tagHovered || footerFocused)
+                            .onHover { tagHovered = $0 }
+                            .anchorPreference(key: CurrentTagAnchorKey.self, value: .bounds) { $0 }
                     }
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(git.busy)
+                .focused($footerFocused)
+                .accessibilityLabel("New branch from current branch, \(currentName)")
                 Spacer(minLength: 4)
                 if git.busy { ProgressView().controlSize(.mini) }
                 Text("↩ switch · esc").foregroundStyle(theme.text3).fixedSize()
@@ -345,6 +351,29 @@ struct BranchSwitcherPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.sidebarC)
         .overlay(alignment: .top) { Rectangle().fill(theme.borderC).frame(height: 1) }
+        .overlayPreferenceValue(CurrentTagAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                if !creating, let anchor {
+                    let tag = proxy[anchor]
+                    let x = tag.minX - 4
+                    // Left-aligned to the tag, at most 320 wide, and never past the panel's edge.
+                    let maxW = max(120, min(320, proxy.size.width - x - 8))
+                    CurrentBranchTooltip(name: currentName)
+                        .frame(maxWidth: maxW, alignment: .leading)
+                        .frame(width: proxy.size.width - x, height: max(0, tag.minY - 12), alignment: .bottomLeading)
+                        .offset(x: x, y: tipVisible ? 0 : 3)
+                        .opacity(tipVisible ? 1 : 0)
+                        .animation(.easeOut(duration: 0.12), value: tipVisible)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .task(id: tagHovered || footerFocused) {
+            guard tagHovered || footerFocused else { tipVisible = false; return }
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { tipVisible = true }
+        }
     }
 
     // MARK: Actions
@@ -400,6 +429,53 @@ struct BranchSwitcherPanel: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// Where the "current" tag sits in the footer, so its tooltip can sit above it.
+private struct CurrentTagAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// The pink "current" pill in the footer (design: BranchSwitcherCurrentTag artboard).
+private struct CurrentBranchTag: View {
+    let active: Bool
+
+    var body: some View {
+        Text("current")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(height: 18)
+            .background(Capsule().fill(Color(nsColor: .hex(active ? 0xD93A70 : 0xCC3366))))
+    }
+}
+
+/// Tooltip over the "current" tag: branch icon and the full branch name, wrapped, never cut off.
+private struct CurrentBranchTooltip: View {
+    let name: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 7) {
+            BranchGlyph()
+                .stroke(theme.accentTextC, style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                .frame(width: 12, height: 12)
+                .padding(.top, 1)
+            Text(name)
+                .font(Font(terminalFont(size: 11)))
+                .foregroundStyle(theme.text1)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 7).fill(theme.isDark ? Color(nsColor: .hex(0x1C1B20)) : theme.popoverC))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.isDark ? Color(nsColor: .hex(0x4A4952)) : theme.popoverBorderC, lineWidth: 1))
+        .shadow(color: .black.opacity(theme.isDark ? 0.55 : 0.18), radius: 14, y: 10)
     }
 }
 
