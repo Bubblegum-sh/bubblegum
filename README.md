@@ -6,9 +6,9 @@ Each session is a real terminal running `claude` in a project folder. Bubblegum 
 status (Working, Needs you, Your turn), notifies you when Claude finishes or asks for permission, and keeps
 the list tidy with search, rename and archive.
 
-**[⬇ Download Bubblegum for Mac](https://github.com/ysafr7/bubblegum-terminal/releases/latest/download/Bubblegum.dmg)**
-· version 0.3.0 · macOS 14 Sonoma or later · Apple Silicon and Intel ·
-[all releases](https://github.com/ysafr7/bubblegum-terminal/releases)
+**[⬇ Download Bubblegum for Mac](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.4.0-alpha/Bubblegum.dmg)**
+· version 0.4.0 (alpha) · macOS 14 Sonoma or later · Apple Silicon and Intel ·
+[all releases](https://github.com/Bubblegum-sh/bubblegum-terminal/releases)
 
 ## Features
 
@@ -29,7 +29,7 @@ the list tidy with search, rename and archive.
 
 ## Install
 
-1. [Download `Bubblegum.dmg`](https://github.com/ysafr7/bubblegum-terminal/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
+1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.4.0-alpha/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
 2. **First launch only:** this build isn't notarized by Apple yet, so macOS blocks it the first time.
    Open Bubblegum once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
    (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Bubblegum.app`.)
