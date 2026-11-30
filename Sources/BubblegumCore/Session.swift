@@ -39,7 +39,14 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var id: UUID
     public var name: String
     public var directory: String
-    public var claudeSessionId: String?
+    /// The CLI this session runs (BUB-10). Sessions saved before providers existed are Claude.
+    public var provider: ProviderID
+    /// The provider's own conversation id (Claude/Gemini: chosen up front; Codex: reported by its
+    /// SessionStart hook or found in its session files). Saved as "claudeSessionId" for older files.
+    public var providerSessionId: String?
+    /// When the current conversation was started fresh; lets a Codex session find its conversation
+    /// file when no hook reported its id.
+    public var launchedAt: Date?
     public var isArchived: Bool
     public var createdAt: Date
     public var lastActivity: Date
@@ -55,12 +62,13 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var terminalTitle: String?
     public var lastMessage: String?
     public var status: SessionStatus = .paused
-    /// Set when the launch failed because `claude` is not on PATH.
-    public var claudeNotFound: Bool = false
+    /// Set when the launch failed because the provider's command is not on PATH.
+    public var commandNotFound: Bool = false
 
     enum CodingKeys: String, CodingKey {
         // Files written before pinning was removed may still contain "isPinned"; it is ignored.
-        case id, name, directory, claudeSessionId, isArchived, createdAt, lastActivity, unread, modelInfo, groupId, order
+        case id, name, directory, isArchived, createdAt, lastActivity, unread, modelInfo, groupId, order, provider, launchedAt
+        case providerSessionId = "claudeSessionId"
     }
 
     /// Only id, name and directory are required, so files from older or newer versions
@@ -70,7 +78,10 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         directory = try c.decode(String.self, forKey: .directory)
-        claudeSessionId = try c.decodeIfPresent(String.self, forKey: .claudeSessionId)
+        providerSessionId = try c.decodeIfPresent(String.self, forKey: .providerSessionId)
+        // Missing (older files) or unknown (a newer version's provider) → Claude.
+        provider = (try? c.decodeIfPresent(ProviderID.self, forKey: .provider)) ?? .claude
+        launchedAt = try? c.decodeIfPresent(Date.self, forKey: .launchedAt)
         isArchived = try c.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
         lastActivity = (try? c.decodeIfPresent(Date.self, forKey: .lastActivity)) ?? createdAt
@@ -84,7 +95,8 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         id: UUID = UUID(),
         name: String,
         directory: String,
-        claudeSessionId: String? = nil,
+        provider: ProviderID = .claude,
+        providerSessionId: String? = nil,
         isArchived: Bool = false,
         createdAt: Date = Date(),
         lastActivity: Date? = nil,
@@ -96,7 +108,8 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         self.id = id
         self.name = name
         self.directory = directory
-        self.claudeSessionId = claudeSessionId
+        self.provider = provider
+        self.providerSessionId = providerSessionId
         self.isArchived = isArchived
         self.createdAt = createdAt
         self.lastActivity = lastActivity ?? createdAt
@@ -121,7 +134,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     /// terminal title Claude sets, otherwise a status-based fallback.
     public var subtitle: String {
         if status == .waiting, let m = lastMessage, !m.isEmpty { return m }
-        if status == .ended { return claudeNotFound ? "claude not found" : "Session ended" }
+        if status == .ended { return commandNotFound ? "\(provider.descriptor.executable) not found" : "Session ended" }
         if status.isRunning, let t = Self.cleanTitle(terminalTitle), !t.isEmpty { return t }
         switch status {
         case .paused: return "Paused · " + displayPath
@@ -133,7 +146,8 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         }
     }
 
-    /// Claude prefixes its terminal title with spinner glyphs (e.g. "✳ Fix tests"). Strip them.
+    /// Claude, Codex and Gemini prefix their terminal titles with spinner glyphs (e.g. "✳ Fix tests",
+    /// "✦  Working…"). Strip them (and Gemini's padding).
     public static func cleanTitle(_ title: String?) -> String? {
         guard let title else { return nil }
         let trimmed = title.drop { ch in

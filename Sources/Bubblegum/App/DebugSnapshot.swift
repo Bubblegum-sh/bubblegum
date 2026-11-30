@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import SwiftUI
 import BubblegumCore
 
 /// Development aid: `BUBBLEGUM_SNAPSHOT=/path/prefix` writes PNGs of the main window
@@ -32,6 +33,8 @@ enum DebugSnapshot {
                         .write(toFile: "\(prefix)-responder-\(UUID().uuidString.prefix(4)).txt", atomically: true, encoding: .utf8)
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
+                case "codex": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .codex)
+                case "settings": captureSettings(store: store, settings: settings, to: "\(prefix)-settingswindow.png")
                 case "down": store.newSessionIndex += 1
                 case "filter": store.newSessionFilter = "par"
                 case "close": store.closeNewSessionSheet()
@@ -63,9 +66,9 @@ enum DebugSnapshot {
                     // Renders the selected session's transcript (or BUBBLEGUM_EXPORT_TRANSCRIPT) without a save panel.
                     if let s = store.selected {
                         let url = env["BUBBLEGUM_EXPORT_TRANSCRIPT"].map { URL(fileURLWithPath: $0) }
-                            ?? s.claudeSessionId.flatMap { ClaudeTranscripts.url(sessionId: $0) }
+                            ?? s.providerSessionId.flatMap { ClaudeTranscripts.url(sessionId: $0) }
                         if let url, let data = try? Data(contentsOf: url) {
-                            let md = TranscriptExporter.markdown(transcript: data, metadata: .init(title: s.name, directory: s.directory, model: s.modelInfo, claudeSessionId: s.claudeSessionId))
+                            let md = TranscriptExporter.markdown(transcript: data, metadata: .init(title: s.name, directory: s.directory, model: s.modelInfo, claudeSessionId: s.providerSessionId))
                             try? md.write(toFile: "\(prefix)-export.md", atomically: true, encoding: .utf8)
                         }
                     }
@@ -120,6 +123,19 @@ enum DebugSnapshot {
             lines.append("\(name) @(\(Int(x)),\(Int(yTop))): \(chain.joined(separator: " < "))")
         }
         try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    /// Renders Settings offscreen (it lives in its own window).
+    private static func captureSettings(store: SessionStore, settings: AppSettings, to path: String) {
+        let host = NSHostingView(rootView: SettingsView()
+            .environmentObject(settings)
+            .environmentObject(store.providers)
+            .environmentObject(store))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
     private static func capture(to path: String) {

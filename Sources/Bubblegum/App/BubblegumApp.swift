@@ -10,6 +10,7 @@ struct BubblegumApp: App {
             ContentView()
                 .environmentObject(appDelegate.store)
                 .environmentObject(appDelegate.settings)
+                .environmentObject(appDelegate.providers)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
@@ -21,6 +22,8 @@ struct BubblegumApp: App {
         Settings {
             SettingsView()
                 .environmentObject(appDelegate.settings)
+                .environmentObject(appDelegate.providers)
+                .environmentObject(appDelegate.store)
         }
         .windowResizability(.contentSize)
     }
@@ -29,7 +32,8 @@ struct BubblegumApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = AppSettings()
-    lazy var store = SessionStore(settings: settings)
+    let providers = ProviderDetector()
+    lazy var store = SessionStore(settings: settings, providers: providers)
     private var keyMonitor: Any?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -66,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Default quit behavior: end all claude processes; they resume via --resume next time.
+        // Default quit behavior: end all session processes; they resume next time.
         store.shutdown()
     }
 }

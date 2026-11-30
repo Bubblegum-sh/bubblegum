@@ -118,8 +118,9 @@ struct SessionDetailView: View {
 
     private func pathLine(_ s: Session) -> String {
         var line = s.displayPath
-        if let id = s.claudeSessionId {
-            line += " · claude --resume \(id.prefix(4))…"
+        if let id = s.providerSessionId {
+            let resume = s.provider == .codex ? " resume " : " --resume "
+            line += " · \(s.provider.descriptor.executable)\(resume)\(id.prefix(4))…"
         }
         return line
     }
@@ -210,7 +211,7 @@ private struct Burst: Shape {
     }
 }
 
-/// S-7: shown when the claude process has exited.
+/// S-7: shown when the session's CLI process has exited.
 struct EndedBar: View {
     let session: Session
     @EnvironmentObject private var store: SessionStore
@@ -218,20 +219,21 @@ struct EndedBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: session.claudeNotFound ? "exclamationmark.triangle.fill" : "stop.circle")
-                .foregroundStyle(session.claudeNotFound ? theme.statusC(.working) : theme.text3)
-            Text(session.claudeNotFound
-                 ? "claude was not found in your PATH. Check ~/.zshrc or ~/.zprofile, then resume."
+            Image(systemName: session.commandNotFound ? "exclamationmark.triangle.fill" : "stop.circle")
+                .foregroundStyle(session.commandNotFound ? theme.statusC(.working) : theme.text3)
+            Text(session.commandNotFound
+                 ? "\(session.provider.descriptor.executable) was not found in your PATH. Check ~/.zshrc or ~/.zprofile, then resume."
                  : "Session ended")
                 .font(.system(size: 12))
                 .foregroundStyle(theme.text2)
                 .lineLimit(2)
             Spacer()
             Button("New session") { store.startFresh(session.id) }
-                .help("Start a fresh Claude conversation in this folder")
+                .help("Start a fresh \(session.provider.descriptor.displayName) conversation in this folder")
             Button("Resume") { store.resume(session.id) }
                 .keyboardShortcut(.defaultAction)
-                .help(session.claudeSessionId == nil ? "Start Claude again" : "Resume the previous conversation")
+                .help(session.providerSessionId == nil && session.launchedAt == nil
+                      ? "Start \(session.provider.descriptor.displayName) again" : "Resume the previous conversation")
         }
         .padding(.horizontal, 14)
         .frame(height: 48)

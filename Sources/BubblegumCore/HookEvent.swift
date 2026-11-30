@@ -1,6 +1,7 @@
 import Foundation
 
-/// One event written by `hook.sh`: `{"bubblegum": "<BUBBLEGUM_SESSION_ID>", "payload": <Claude Code hook JSON>}`.
+/// One event written by `hook.sh`: `{"bubblegum": "<BUBBLEGUM_SESSION_ID>", "payload": <hook JSON>}`.
+/// The payload comes from Claude Code, Codex or Gemini CLI; their event names map onto the same kinds.
 /// Files from before the renames use the key `"flamingo"` or `"tf"`; all are accepted.
 public struct HookEvent: Equatable, Sendable {
     public enum Kind: String, Sendable {
@@ -8,12 +9,24 @@ public struct HookEvent: Equatable, Sendable {
         case userPromptSubmit = "UserPromptSubmit"
         case notification = "Notification"
         case stop = "Stop"
+
+        /// Claude Code's names, plus Codex (`PermissionRequest`) and Gemini CLI (`BeforeAgent`,
+        /// `AfterAgent`) equivalents.
+        public init?(eventName: String) {
+            switch eventName {
+            case "SessionStart": self = .sessionStart
+            case "UserPromptSubmit", "BeforeAgent": self = .userPromptSubmit
+            case "Notification", "PermissionRequest": self = .notification
+            case "Stop", "AfterAgent": self = .stop
+            default: return nil
+            }
+        }
     }
 
     public var appSessionId: UUID
     public var kind: Kind?
     public var rawEventName: String?
-    public var claudeSessionId: String?
+    public var providerSessionId: String?
     public var cwd: String?
     public var message: String?
     public var transcriptPath: String?
@@ -22,11 +35,11 @@ public struct HookEvent: Equatable, Sendable {
     /// Filled in off the main thread from the transcript's tail (see `HookEventWatcher`).
     public var modelInfo: ModelInfo?
 
-    public init(appSessionId: UUID, kind: Kind?, rawEventName: String? = nil, claudeSessionId: String? = nil, cwd: String? = nil, message: String? = nil, transcriptPath: String? = nil, payloadModel: String? = nil, modelInfo: ModelInfo? = nil) {
+    public init(appSessionId: UUID, kind: Kind?, rawEventName: String? = nil, providerSessionId: String? = nil, cwd: String? = nil, message: String? = nil, transcriptPath: String? = nil, payloadModel: String? = nil, modelInfo: ModelInfo? = nil) {
         self.appSessionId = appSessionId
         self.kind = kind
         self.rawEventName = rawEventName ?? kind?.rawValue
-        self.claudeSessionId = claudeSessionId
+        self.providerSessionId = providerSessionId
         self.cwd = cwd
         self.message = message
         self.transcriptPath = transcriptPath
@@ -44,15 +57,32 @@ public struct HookEvent: Equatable, Sendable {
         let sid = (payload["session_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return HookEvent(
             appSessionId: id,
-            kind: name.flatMap(Kind.init(rawValue:)),
+            kind: name.flatMap(Kind.init(eventName:)),
             rawEventName: name,
-            claudeSessionId: sid,
+            providerSessionId: sid,
             cwd: payload["cwd"] as? String,
-            message: payload["message"] as? String,
+            message: (payload["message"] as? String) ?? permissionMessage(payload),
             transcriptPath: payload["transcript_path"] as? String,
             payloadModel: (payload["model"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         )
     }
+}
+
+/// Codex's PermissionRequest has no message: "Needs permission: <command>" from its tool input.
+private func permissionMessage(_ payload: [String: Any]) -> String? {
+    guard payload["hook_event_name"] as? String == "PermissionRequest" else { return nil }
+    let input = payload["tool_input"] as? [String: Any]
+    let command: String? = {
+        if let c = input?["command"] as? String { return c }
+        if let parts = input?["command"] as? [String] {
+            // ["bash", "-lc", "npm i"] → "npm i"
+            if parts.count == 3, parts[1] == "-lc" || parts[1] == "-c" { return parts[2] }
+            return parts.joined(separator: " ")
+        }
+        return nil
+    }()
+    let what = command ?? (payload["tool_name"] as? String)
+    return what.map { "Needs permission: " + $0 } ?? "Needs permission"
 }
 
 /// What the app should tell the user after an event.
@@ -71,7 +101,7 @@ public enum SessionReducer {
     /// - Returns: the alert to post, if any (N-3, N-7).
     @discardableResult
     public static func apply(_ event: HookEvent, to s: inout Session, isFocused: Bool, now: Date = Date()) -> SessionAlert? {
-        if let sid = event.claudeSessionId { s.claudeSessionId = sid }
+        if let sid = event.providerSessionId { s.providerSessionId = sid }
         if let current = event.payloadModel {
             // The payload names the model now in use; effort is only known from an answer with that model.
             let effort = [event.modelInfo, s.modelInfo].compactMap { $0 }.first { $0.model == current }?.effort
@@ -95,7 +125,7 @@ public enum SessionReducer {
             return nil
 
         case .notification:
-            let message = event.message ?? "Claude needs your attention"
+            let message = event.message ?? "\(s.provider.descriptor.displayName) needs your attention"
             if s.status == .idle {
                 // N-7: Claude's idle reminder. Update the message, don't notify again.
                 s.lastMessage = message
@@ -112,7 +142,7 @@ public enum SessionReducer {
             s.lastMessage = nil
             if isFocused { return nil }
             s.unread = true
-            return SessionAlert(sessionId: s.id, kind: .done, title: s.name, subtitle: "Done", body: "Claude finished and is waiting for your next task")
+            return SessionAlert(sessionId: s.id, kind: .done, title: s.name, subtitle: "Done", body: "\(s.provider.descriptor.displayName) finished and is waiting for your next task")
         }
     }
 }

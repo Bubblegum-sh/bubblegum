@@ -11,6 +11,8 @@ struct SessionRow: View {
     /// Shown as a small colour square after the name where rows are not under their
     /// group heading (search results, Archived).
     var groupTag: SessionGroup? = nil
+    /// BUB-10: start the subtitle with the provider name ("Codex · Needs permission: npm i").
+    var showsProvider = false
 
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
@@ -93,7 +95,7 @@ struct SessionRow: View {
                         GroupSwatch(color: g.color, size: 7).help(GroupNaming.title(g.name))
                     }
                 }
-                Text(session.subtitle)
+                subtitle
                     .font(TFFont.subtitle)
                     .foregroundStyle(theme.text2)
                     .lineLimit(1)
@@ -104,6 +106,12 @@ struct SessionRow: View {
         .padding(.vertical, 8)
         .padding(.leading, 10)
         .contentShape(Rectangle())
+    }
+
+    private var subtitle: Text {
+        guard showsProvider else { return Text(session.subtitle) }
+        return Text(session.provider.descriptor.displayName).fontWeight(.semibold).foregroundColor(theme.text1)
+            + Text(" · " + session.subtitle)
     }
 
     private var meta: some View {
@@ -143,6 +151,7 @@ struct SessionRow: View {
 
     private var accessibilityText: String {
         var parts = [session.name, session.status.label, session.subtitle]
+        if showsProvider { parts.insert(session.provider.descriptor.displayName, at: 1) }
         if let g = groupTag { parts.append(GroupNaming.title(g.name)) }
         if session.unread { parts.append("unread") }
         return parts.joined(separator: ", ")

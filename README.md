@@ -12,6 +12,7 @@ the list tidy with search, rename and archive.
 
 ## Features
 
+- **Claude Code, Codex or Gemini CLI.** Bubblegum finds the CLIs installed in your zsh environment and checks that you're signed in. Pick a default provider in Settings › Providers, or another Ready one for each new session in the New session sheet. The sidebar footer shows which providers are installed (`cl` / `cx` / `gm`) and which one the current session uses.
 - **Many sessions, one window.** Each session keeps running while you switch; scrollback stays intact.
 - **Live status from Claude Code's hooks.** Working, Needs you, Your turn, Ended: in the sidebar and the header.
 - **Notifications and a Dock badge** when a session you're not looking at finishes or needs an answer.
@@ -35,8 +36,9 @@ the list tidy with search, rename and archive.
 3. When Bubblegum asks, click **Install hooks**. This lets it see when Claude is working, needs you, or is done
    (it adds four entries to `~/.claude/settings.json` and backs the file up first).
 
-You need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and working in your terminal
-(`claude` on your PATH). Bubblegum starts it through your login shell, so your `~/.zshrc` setup applies.
+You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
+[Gemini CLI](https://www.geminicli.com/docs/get-started/installation) installed and working in your terminal (on your PATH).
+Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them) and for Gemini into `~/.gemini/settings.json`. Bubblegum starts it through your login shell, so your `~/.zshrc` setup applies.
 
 ## Keyboard shortcuts
 

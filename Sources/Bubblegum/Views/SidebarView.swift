@@ -4,7 +4,6 @@ import BubblegumCore
 struct SidebarView: View {
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
-    @Environment(\.openSettings) private var openSettings
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -169,7 +168,8 @@ struct SidebarView: View {
                     isRenaming: store.renamingId == id && !store.renamingInHeader,
                     now: now,
                     // Rows under their own heading don't repeat the group.
-                    groupTag: (s.isArchived || !store.query.isEmpty) ? store.group(s.groupId) : nil
+                    groupTag: (s.isArchived || !store.query.isEmpty) ? store.group(s.groupId) : nil,
+                    showsProvider: store.showsProviderPrefix
                 )
             }
         }
@@ -185,34 +185,39 @@ struct SidebarView: View {
         }
     }
 
-    // MARK: Footer (H-2)
+    // MARK: Footer (H-2, BUB-10)
 
+    /// Provider tags; above them, only while hooks are missing, the Install prompt.
     private var footer: some View {
-        HStack(spacing: 8) {
-            if store.hooksInstalled {
-                Circle().fill(theme.statusC(.idle)).frame(width: 6, height: 6).accessibilityHidden(true)
-                Text("Hooks connected")
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.text2)
-            } else {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(theme.statusC(.working))
-                    .accessibilityHidden(true)
-                Text("Hooks not installed")
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.text2)
-                Button("Install") { store.installHooks() }
-                    .controlSize(.small)
-                    .help("Install Claude Code hooks so statuses and notifications work")
+        VStack(alignment: .leading, spacing: 8) {
+            if !store.hooksInstalled {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(theme.statusC(.working))
+                        .accessibilityHidden(true)
+                    Text("Hooks not installed")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.text2)
+                    Spacer(minLength: 0)
+                    Button("Install…") { store.showHookSheet = true }
+                        .controlSize(.small)
+                        .help("Install hooks for \(missingHooksNames) so statuses and notifications work")
+                }
+                .padding(.trailing, 4)
             }
-            Spacer(minLength: 0)
-            IconButton(systemImage: "gearshape", label: "Settings (⌘,)") { openSettings() }
+            ProviderFooter()
+                .padding(.trailing, -4)
         }
         .padding(.top, 8)
-        .padding(.leading, 8)
+        .padding(.leading, 4)
         .padding(.trailing, 4)
         .overlay(alignment: .top) { Rectangle().fill(theme.borderC).frame(height: 1) }
+    }
+
+    private var missingHooksNames: String {
+        let names = store.providersMissingHooks.map(\.descriptor.fullName)
+        return names.isEmpty ? "Claude Code" : ListFormatter.localizedString(byJoining: names)
     }
 }
 

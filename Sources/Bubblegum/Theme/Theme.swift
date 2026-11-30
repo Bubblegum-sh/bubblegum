@@ -80,6 +80,8 @@ struct Theme: Equatable {
     var tokenInput: NSColor { isDark ? .hex(0x6FA8FF) : .hex(0x2F6FE0) }
     /// Inline validation messages ("A group with this name already exists").
     var warning: NSColor { isDark ? .hex(0xFF9F43) : .hex(0xB05A00) }
+    /// BUB-10: a provider that is installed but not signed in (dot and status text).
+    var signInWarning: NSColor { isDark ? .hex(0xF5C842) : .hex(0x9A7200) }
 
     // SwiftUI accessors
     func groupC(_ c: GroupColor) -> Color { Color(nsColor: groupColor(c)) }
@@ -88,6 +90,7 @@ struct Theme: Equatable {
     var popoverBorderC: Color { Color(nsColor: popoverBorder) }
     var tokenInputC: Color { Color(nsColor: tokenInput) }
     var warningC: Color { Color(nsColor: warning) }
+    var signInWarningC: Color { Color(nsColor: signInWarning) }
     var windowC: Color { Color(nsColor: window) }
     var sidebarC: Color { Color(nsColor: sidebar) }
     var terminalC: Color { Color(nsColor: terminal) }

@@ -33,7 +33,10 @@ final class SessionStore: ObservableObject {
     @Published var newSessionFilter = ""
     @Published var newSessionIndex = 0
     @Published private(set) var recents = RecentProjects()
+    /// BUB-10: the provider picked in the New session sheet (preselected with the default).
+    @Published var newSessionProvider: ProviderID = .claude
     @Published var quickSwitcherHighlight: UUID?
+    /// Hooks are installed for every installed provider (Claude until detection has run).
     @Published var hooksInstalled = false
     @Published var showHookSheet = false
     @Published var errorMessage: String?
@@ -68,14 +71,17 @@ final class SessionStore: ObservableObject {
     let notifier = Notifier()
     let paths: AppPaths
     let settings: AppSettings
+    let providers: ProviderDetector
     private let installer: HookInstaller
+    private var providerObservers: Set<AnyCancellable> = []
     private var watcher: HookEventWatcher?
     private var started = false
     private var mouseDownMonitor: Any?
 
-    init(paths: AppPaths = .standard, settings: AppSettings) {
+    init(paths: AppPaths = .standard, settings: AppSettings, providers: ProviderDetector) {
         self.paths = paths
         self.settings = settings
+        self.providers = providers
         self.installer = HookInstaller(paths: paths)
         LegacyMigration.run(paths: paths) // from "Flamingo" / "Terminal Flamingo": data folder + hook paths
         installer.updateScriptIfOutdated()
@@ -105,6 +111,20 @@ final class SessionStore: ObservableObject {
         terminals.onTitle = { [weak self] id, title in self?.mutate(id) { $0.terminalTitle = title } }
         notifier.onOpen = { [weak self] id in self?.select(id, focusTerminal: true) }
         notifier.setUp()
+
+        // Views read provider state through the store (default fallback, row prefix, footer).
+        providers.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &providerObservers)
+        providers.$statuses
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshHookState() }
+            .store(in: &providerObservers)
+        settings.$defaultProvider
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &providerObservers)
+        providers.refresh()
 
         watcher = HookEventWatcher(directory: paths.eventsDirectory) { [weak self] events in
             self?.handle(events)
@@ -151,6 +171,32 @@ final class SessionStore: ObservableObject {
     /// Groups in sidebar order.
     var sortedGroups: [SessionGroup] { GroupOps.sorted(groups) }
 
+    // MARK: Providers (BUB-10)
+
+    /// The provider new sessions use: the default from Settings while it is Ready, otherwise
+    /// the first Ready one (`defaultProviderFellBack`).
+    var effectiveDefaultProvider: ProviderID {
+        ProviderRules.effectiveDefault(stored: settings.defaultProvider, statuses: providers.statuses).provider
+    }
+
+    var defaultProviderFellBack: Bool {
+        ProviderRules.effectiveDefault(stored: settings.defaultProvider, statuses: providers.statuses).fellBack
+    }
+
+    /// Session rows start their subtitle with the provider name.
+    var showsProviderPrefix: Bool {
+        ProviderRules.showsPrefix(statuses: providers.statuses, sessions: sessions)
+    }
+
+    /// Providers whose hooks should be installed: every installed one (Claude before detection).
+    var hookProviders: [ProviderID] {
+        guard let statuses = providers.statuses else { return [.claude] }
+        return statuses.filter(\.isInstalled).map(\.id)
+    }
+
+    /// Installed providers that are missing hooks (updated by `refreshHookState`).
+    @Published private(set) var providersMissingHooks: [ProviderID] = []
+
     private func isFocused(_ id: UUID) -> Bool {
         NSApp.isActive && selectedId == id
     }
@@ -165,6 +211,7 @@ final class SessionStore: ObservableObject {
         if recents.prune() { saveRecents() }
         newSessionFilter = ""
         newSessionIndex = 0
+        newSessionProvider = effectiveDefaultProvider
         showNewSession = true
     }
 
@@ -188,11 +235,21 @@ final class SessionStore: ObservableObject {
         return showNewSession ? newSessionGroupId : nil
     }
 
+    /// The provider for a project session created right now: the sheet's pick while it is open
+    /// (if still Ready), otherwise the default.
+    private func takeNewSessionProvider() -> ProviderID {
+        let fallback = effectiveDefaultProvider
+        guard showNewSession else { return fallback }
+        if let statuses = providers.statuses, !ProviderRules.ready(statuses).contains(newSessionProvider) { return fallback }
+        return newSessionProvider
+    }
+
     /// Opening a recent project always creates a new session in that folder.
     func openRecent(at index: Int) {
         let list = visibleRecents
         guard list.indices.contains(index) else { return }
         let path = list[index].path
+        let provider = takeNewSessionProvider()
         let groupId = takeNewSessionGroup()
         showNewSession = false
         guard RecentProjects.directoryExists(path) else {
@@ -201,11 +258,12 @@ final class SessionStore: ObservableObject {
             showError("Project folder not found", "\(Session.abbreviate(path)) no longer exists.")
             return
         }
-        createSession(directory: path, groupId: groupId)
+        createSession(directory: path, groupId: groupId, provider: provider)
     }
 
     /// Quick session (⌘N): no project, starts in the Quick session folder from Settings
-    /// (~/Documents by default). If that folder is gone, Settings opens with the row highlighted.
+    /// (~/Documents by default), always with the default provider. If that folder is gone,
+    /// Settings opens with the row highlighted.
     func startQuickSession() {
         let folder = settings.quickSessionFolder
         guard RecentProjects.directoryExists(folder) else {
@@ -218,11 +276,12 @@ final class SessionStore: ObservableObject {
         let groupId = takeNewSessionGroup()
         showNewSession = false
         let name = SessionNaming.unique(SessionNaming.quickSessionName, existing: sessions.map(\.name))
-        createSession(directory: folder, name: name, groupId: groupId, quick: true)
+        createSession(directory: folder, name: name, groupId: groupId, quick: true, provider: effectiveDefaultProvider)
     }
 
     /// Open project… (⌘O): folder picker.
     func openProjectWithPicker() {
+        let provider = takeNewSessionProvider()
         let groupId = takeNewSessionGroup()
         showNewSession = false
         showQuickSwitcher = false
@@ -232,19 +291,20 @@ final class SessionStore: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
         panel.prompt = "Start Session"
-        panel.message = "Choose a project folder to run Claude Code in"
+        panel.message = "Choose a project folder to run \(provider.descriptor.fullName) in"
         if let dir = selected?.directory { panel.directoryURL = URL(fileURLWithPath: dir) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        createSession(directory: url.path, groupId: groupId)
+        createSession(directory: url.path, groupId: groupId, provider: provider)
     }
 
-    func createSession(directory: String, name: String? = nil, groupId: UUID? = nil, quick: Bool = false) {
+    func createSession(directory: String, name: String? = nil, groupId: UUID? = nil, quick: Bool = false,
+                       provider: ProviderID? = nil) {
         let name = name ?? SessionNaming.unique(SessionNaming.defaultName(for: directory), existing: sessions.map(\.name))
         let groupId = group(groupId)?.id
         // First session in a folder (not a quick one, not one in ~, not one already put in a
         // group): offer to start a group for it.
         let firstInFolder = !quick && groupId == nil && directory != NSHomeDirectory() && sessionCount(inFolder: directory) == 0
-        let s = Session(name: name, directory: directory, groupId: groupId,
+        let s = Session(name: name, directory: directory, provider: provider ?? effectiveDefaultProvider, groupId: groupId,
                         order: GroupOps.nextOrder(in: groupId, sessions: sessions), status: .paused)
         sessions.append(s)
         query = ""
@@ -286,25 +346,31 @@ final class SessionStore: ObservableObject {
     }
 
     private func launch(_ id: UUID, resume requested: Bool) {
-        guard var s = session(id) else { return }
-        // Only resume a conversation Claude Code actually saved; a session that never got a
-        // message has an id but no transcript, and `claude --resume` would fail on it.
-        let resume = requested && (s.claudeSessionId.map { ClaudeTranscripts.exists(sessionId: $0) } ?? false)
-        // A new conversation gets its id up front (`claude --session-id`), so its transcript
-        // can be found before any hook reports in.
-        if !resume { s.claudeSessionId = UUID().uuidString.lowercased() }
-        let claudeId = s.claudeSessionId
-        terminals.start(s, resume: resume)
+        guard let s = session(id) else { return }
+        // Resume only a conversation the CLI actually saved (a session that never got a message
+        // has none, and `--resume` would fail on it). Claude and Gemini get a new conversation's
+        // id up front (`--session-id`); Codex reports its id through its SessionStart hook.
+        let claimed = Set(sessions.filter { $0.id != id }.compactMap(\.providerSessionId))
+        let plan = ProviderResume.plan(for: s, resume: requested, claimedIds: claimed, paths: paths)
+        var isNew = false
+        if case .new = plan.mode { isNew = true }
+        terminals.start(s, mode: plan.mode)
         // Every project session start updates recents (sessions in ~ or in the Quick session
         // folder are skipped).
         recents.record(path: s.directory, skipping: [settings.quickSessionFolder])
         saveRecents()
         mutate(id) {
             $0.status = .starting
-            $0.claudeNotFound = false
+            $0.commandNotFound = false
             $0.terminalTitle = nil
             $0.lastMessage = nil
-            if !resume { $0.claudeSessionId = claudeId; $0.modelInfo = nil }
+            if isNew {
+                $0.providerSessionId = plan.storeId
+                $0.launchedAt = Date()
+                $0.modelInfo = nil
+            } else if let found = plan.storeId {
+                $0.providerSessionId = found
+            }
         }
         // Not while its new name is being typed (or about to be, see `pendingRenameId`).
         if id == selectedId && renamingId != id && pendingRenameId != id { terminalFocusRequest += 1 }
@@ -313,7 +379,7 @@ final class SessionStore: ObservableObject {
     /// S-7: "Resume" on an ended session.
     func resume(_ id: UUID) { launch(id, resume: true) }
 
-    /// S-7: "New session" on an ended session: a fresh Claude conversation in the same folder.
+    /// S-7: "New session" on an ended session: a fresh conversation in the same folder, same provider.
     func startFresh(_ id: UUID) {
         launch(id, resume: false)
         persist()
@@ -334,7 +400,7 @@ final class SessionStore: ObservableObject {
 
     func requestDelete(_ id: UUID) { confirmDeleteId = id }
 
-    /// S-8: terminates the process and removes it; Claude's transcript on disk is untouched.
+    /// S-8: terminates the process and removes it; the provider's transcript on disk is untouched.
     func delete(_ id: UUID) {
         confirmDeleteId = nil
         delete(Set([id]))
@@ -608,7 +674,12 @@ final class SessionStore: ObservableObject {
     /// Saves the session's whole conversation as Markdown (from Claude Code's transcript).
     func exportSession(_ id: UUID? = nil) {
         guard let s = session(id ?? selectedId) else { return }
-        guard let claudeId = s.claudeSessionId, let transcript = ClaudeTranscripts.url(sessionId: claudeId) else {
+        guard s.provider == .claude else {
+            showError("Export isn’t available for \(s.provider.descriptor.displayName) sessions",
+                      "Bubblegum can export Claude Code conversations only for now.")
+            return
+        }
+        guard let claudeId = s.providerSessionId, let transcript = ClaudeTranscripts.url(sessionId: claudeId) else {
             showError("Nothing to export yet", "“\(s.name)” has no saved conversation. Claude Code saves it after the first message.")
             return
         }
@@ -693,15 +764,24 @@ final class SessionStore: ObservableObject {
     // MARK: Hooks
 
     func refreshHookState() {
-        hooksInstalled = installer.isInstalled()
+        providersMissingHooks = hookProviders.filter { !HookInstaller(paths: paths, provider: $0).isInstalled() }
+        hooksInstalled = providersMissingHooks.isEmpty
     }
 
+    /// Installs hooks for every installed provider that lacks them (Claude, Codex, Gemini).
     func installHooks() {
-        do {
-            try installer.install()
+        var failures: [String] = []
+        for provider in providersMissingHooks {
+            do {
+                try HookInstaller(paths: paths, provider: provider).install()
+            } catch {
+                failures.append("\(provider.descriptor.fullName): " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+            }
+        }
+        if failures.isEmpty {
             showHookSheet = false
-        } catch {
-            showError("Couldn’t install hooks", (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        } else {
+            showError("Couldn’t install hooks", failures.joined(separator: "\n\n"))
         }
         refreshHookState()
     }
@@ -723,7 +803,7 @@ final class SessionStore: ObservableObject {
     private func processExited(_ id: UUID, exitCode: Int32?) {
         mutate(id) {
             $0.status = .ended
-            $0.claudeNotFound = exitCode == LaunchCommand.claudeNotFoundExitCode
+            $0.commandNotFound = exitCode == LaunchCommand.commandNotFoundExitCode
             $0.lastActivity = Date()
         }
         persist()
