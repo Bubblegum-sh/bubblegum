@@ -7,7 +7,7 @@ enum AppAppearance: String, CaseIterable {
     case dark, light
 }
 
-/// The user settings (P-1): theme, font size and the quick-session folder, stored in
+/// The user settings (P-1): theme, font size, the quick-session folder and the default provider, stored in
 /// UserDefaults and applied immediately (P-2).
 @MainActor
 final class AppSettings: ObservableObject {
@@ -46,6 +46,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// BUB-10: the provider new sessions use unless another is picked in the New session sheet.
+    /// Claude by default. When it stops being Ready, `SessionStore` falls back to another Ready
+    /// provider without changing this choice.
+    @Published var defaultProvider: ProviderID {
+        didSet { defaults.set(defaultProvider.rawValue, forKey: Keys.defaultProvider) }
+    }
+
     /// Set when a Quick session couldn't start because its folder is gone; Settings then
     /// highlights the Quick session folder row until a folder that exists is picked.
     @Published var quickFolderMissing = false
@@ -80,6 +87,7 @@ final class AppSettings: ObservableObject {
         static let appearance = "theme"
         static let fontSize = "terminalFontSize"
         static let quickSessionFolder = "quickSessionFolder"
+        static let defaultProvider = "defaultProvider"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -90,6 +98,7 @@ final class AppSettings: ObservableObject {
         fontSize = Self.fontRange.contains(stored) ? stored : Self.defaultFontSize
         let folder = defaults.string(forKey: Keys.quickSessionFolder) ?? ""
         quickSessionFolder = folder.isEmpty ? Self.defaultQuickSessionFolder : folder
+        defaultProvider = ProviderID(rawValue: defaults.string(forKey: Keys.defaultProvider) ?? "") ?? .claude
     }
 
     /// The app used to be "Flamingo" (bundle id dev.flamingo.app) and before that "Terminal Flamingo"

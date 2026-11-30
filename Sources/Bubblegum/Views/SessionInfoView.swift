@@ -111,6 +111,14 @@ struct SessionInfoPopover: View {
                 if hasModelSection { section { modelSection } }
                 if let info = monitor.info, info.startedAt != nil { section { timeSection(info, now: context.date) } }
                 if let tokens = monitor.info?.tokens { section(bottom: 16) { tokenSection(tokens) } }
+                if session.provider != .claude {
+                    section(bottom: 14) {
+                        Text("Time and token use are shown for Claude Code sessions only.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
         .frame(width: Self.width, alignment: .leading)
@@ -130,9 +138,9 @@ struct SessionInfoPopover: View {
         .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 20, y: 10)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Session info: \(session.name)")
-        .onAppear { monitor.track(claudeId: session.claudeSessionId, running: session.status.isRunning) }
-        .onChange(of: session.claudeSessionId) { _, id in monitor.track(claudeId: id, running: session.status.isRunning) }
-        .onChange(of: session.status.isRunning) { _, running in monitor.track(claudeId: session.claudeSessionId, running: running) }
+        .onAppear { monitor.track(claudeId: claudeId, running: session.status.isRunning) }
+        .onChange(of: session.providerSessionId) { _, _ in monitor.track(claudeId: claudeId, running: session.status.isRunning) }
+        .onChange(of: session.status.isRunning) { _, running in monitor.track(claudeId: claudeId, running: running) }
         .onDisappear { monitor.stop() }
     }
 
@@ -170,19 +178,18 @@ struct SessionInfoPopover: View {
                     .accessibilityLabel("Group: \(g.name)")
                 }
                 chip {
-                    Image(systemName: "apple.terminal")
-                        .font(.system(size: 10))
-                        .foregroundStyle(theme.text2)
-                    Text(provider.displayName)
+                    ProviderTagText(provider: session.provider)
+                    Text(session.provider.descriptor.fullName)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Provider: \(provider.displayName)")
+                .accessibilityLabel("Provider: \(session.provider.descriptor.fullName)")
             }
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 12))
     }
 
-    private var provider: SessionProviderKind { monitor.info?.provider ?? .claude }
+    /// Only Claude Code transcripts are read for time and token use.
+    private var claudeId: String? { session.provider == .claude ? session.providerSessionId : nil }
 
     private func chip<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6, content: content)

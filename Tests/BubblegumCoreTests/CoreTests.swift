@@ -126,7 +126,7 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         let id = UUID()
         try run(["BUBBLEGUM_SESSION_ID": id.uuidString])
         let events = HookEventWatcher.drain(directory: fakeSupport)
-        #expect(events == [HookEvent(appSessionId: id, kind: .stop, claudeSessionId: "abc")])
+        #expect(events == [HookEvent(appSessionId: id, kind: .stop, providerSessionId: "abc")])
         #expect(HookEventWatcher.drain(directory: fakeSupport).isEmpty) // files deleted
     }
 
@@ -153,9 +153,9 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
 
     @Test func statusTransitions() {
         var s = session(.starting)
-        SessionReducer.apply(HookEvent(appSessionId: s.id, kind: .sessionStart, claudeSessionId: "c1"), to: &s, isFocused: true)
+        SessionReducer.apply(HookEvent(appSessionId: s.id, kind: .sessionStart, providerSessionId: "c1"), to: &s, isFocused: true)
         #expect(s.status == .idle)
-        #expect(s.claudeSessionId == "c1")
+        #expect(s.providerSessionId == "c1")
         SessionReducer.apply(HookEvent(appSessionId: s.id, kind: .userPromptSubmit), to: &s, isFocused: true)
         #expect(s.status == .working)
         let a = SessionReducer.apply(HookEvent(appSessionId: s.id, kind: .notification, message: "Claude needs your permission to use Bash"), to: &s, isFocused: false)
@@ -194,7 +194,7 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         let id = UUID()
         let json = #"{"bubblegum":"\#(id.uuidString)","payload":{"hook_event_name":"Notification","session_id":"s9","cwd":"/x","message":"hi"}}"#
         let e = HookEvent.parse(Data(json.utf8))
-        #expect(e == HookEvent(appSessionId: id, kind: .notification, claudeSessionId: "s9", cwd: "/x", message: "hi"))
+        #expect(e == HookEvent(appSessionId: id, kind: .notification, providerSessionId: "s9", cwd: "/x", message: "hi"))
         #expect(HookEvent.parse(Data(#"{"tf":"nope","payload":null}"#.utf8)) == nil)
         #expect(HookEvent.parse(Data(#"{"tf":"\#(id.uuidString)","payload":null}"#.utf8))?.kind == nil)
     }
@@ -261,7 +261,7 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         proc.standardOutput = out
         try proc.run()
         proc.waitUntilExit()
-        #expect(proc.terminationStatus == LaunchCommand.claudeNotFoundExitCode)
+        #expect(proc.terminationStatus == LaunchCommand.commandNotFoundExitCode)
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(text.contains("claude was not found"))
     }
@@ -277,14 +277,14 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
     }
 
     @Test func persistenceRoundTripDropsRuntimeFields() throws {
-        var s = Session(name: "x", directory: "/x", claudeSessionId: "c", isArchived: true, status: .working)
+        var s = Session(name: "x", directory: "/x", providerSessionId: "c", isArchived: true, status: .working)
         s.terminalTitle = "title"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bubblegum-\(UUID()).json")
         try PersistedState(sessions: [s], selectedId: s.id, archivedOpen: false).save(to: url)
         let loaded = try #require(PersistedState.load(from: url))
         #expect(loaded.sessions[0].status == .paused)
         #expect(loaded.sessions[0].terminalTitle == nil)
-        #expect(loaded.sessions[0].claudeSessionId == "c")
+        #expect(loaded.sessions[0].providerSessionId == "c")
         #expect(loaded.sessions[0].isArchived)
         #expect(loaded.selectedId == s.id)
         #expect(!loaded.archivedOpen)
@@ -773,7 +773,7 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(AppVersion.version == "0.3.0")
+        #expect(AppVersion.version == "0.4.0-alpha")
         #expect(plist["CFBundleShortVersionString"] as? String == AppVersion.version)
         #expect(plist["CFBundleVersion"] as? String == AppVersion.build)
         #expect(plist["NSHumanReadableCopyright"] as? String == AppVersion.copyright)

@@ -4,20 +4,28 @@ import Foundation
 public struct AppPaths: Sendable {
     public var supportDirectory: URL
     public var claudeDirectory: URL
+    /// `$CODEX_HOME`, else ~/.codex.
+    public var codexDirectory: URL
+    /// `$GEMINI_CLI_HOME/.gemini`, else ~/.gemini.
+    public var geminiDirectory: URL
 
     /// Where the app kept its data under its previous names, newest first: "Flamingo", then
     /// "Terminal Flamingo" (empty for dev paths).
     public var legacySupportDirectories: [URL]
 
-    public init(supportDirectory: URL, claudeDirectory: URL, legacySupportDirectories: [URL] = []) {
+    public init(supportDirectory: URL, claudeDirectory: URL, codexDirectory: URL? = nil, geminiDirectory: URL? = nil,
+                legacySupportDirectories: [URL] = []) {
         self.supportDirectory = supportDirectory
         self.claudeDirectory = claudeDirectory
+        // Tests that only pass Claude's folder get sibling folders, never the real ~/.codex or ~/.gemini.
+        self.codexDirectory = codexDirectory ?? claudeDirectory.deletingLastPathComponent().appendingPathComponent("codex", isDirectory: true)
+        self.geminiDirectory = geminiDirectory ?? claudeDirectory.deletingLastPathComponent().appendingPathComponent("gemini", isDirectory: true)
         self.legacySupportDirectories = legacySupportDirectories
     }
 
     /// The real locations. For development, `BUBBLEGUM_SUPPORT_DIR` overrides the app's own folder;
     /// Claude's folder then defaults to `<BUBBLEGUM_SUPPORT_DIR>/claude` (or `BUBBLEGUM_CLAUDE_DIR`) so a
-    /// dev run can never write hooks into the real ~/.claude.
+    /// dev run can never write hooks into the real ~/.claude. Likewise `…/codex` and `…/gemini`.
     public static var standard: AppPaths {
         standard(environment: ProcessInfo.processInfo.environment)
     }
@@ -26,9 +34,17 @@ public struct AppPaths: Sendable {
         let support = env["BUBBLEGUM_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         let claude = env["BUBBLEGUM_CLAUDE_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? support?.appendingPathComponent("claude", isDirectory: true)
+        let codex = support?.appendingPathComponent("codex", isDirectory: true)
+            ?? env["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? home.appendingPathComponent(".codex", isDirectory: true)
+        let gemini = support?.appendingPathComponent("gemini", isDirectory: true)
+            ?? env["GEMINI_CLI_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(".gemini", isDirectory: true) }
+            ?? home.appendingPathComponent(".gemini", isDirectory: true)
         return AppPaths(
             supportDirectory: support ?? home.appendingPathComponent("Library/Application Support/Bubblegum", isDirectory: true),
             claudeDirectory: claude ?? home.appendingPathComponent(".claude", isDirectory: true),
+            codexDirectory: codex,
+            geminiDirectory: gemini,
             legacySupportDirectories: support == nil
                 ? ["Flamingo", "TerminalFlamingo"].map {
                     home.appendingPathComponent("Library/Application Support/\($0)", isDirectory: true)
@@ -43,28 +59,57 @@ public struct AppPaths: Sendable {
     public var eventsDirectory: URL { supportDirectory.appendingPathComponent("events", isDirectory: true) }
     public var claudeSettings: URL { claudeDirectory.appendingPathComponent("settings.json") }
     public var claudeSettingsBackup: URL { claudeDirectory.appendingPathComponent("settings.json.bubblegum-backup") }
+    /// Codex reads user hooks from `$CODEX_HOME/hooks.json`.
+    public var codexHooks: URL { codexDirectory.appendingPathComponent("hooks.json") }
+    public var geminiSettings: URL { geminiDirectory.appendingPathComponent("settings.json") }
+
+    /// The file a provider's hook entries go into.
+    public func hookSettingsFile(_ provider: ProviderID) -> URL {
+        switch provider {
+        case .claude: return claudeSettings
+        case .codex: return codexHooks
+        case .gemini: return geminiSettings
+        }
+    }
 }
 
 public enum HookInstallError: LocalizedError, Equatable {
     case invalidSettingsJSON(String)
-    case settingsNotAnObject
+    case settingsNotAnObject(String)
     case io(String)
 
     public var errorDescription: String? {
         switch self {
         case .invalidSettingsJSON(let path):
             return "\(path) is not valid JSON. Fix or move the file, then try again. It was not changed."
-        case .settingsNotAnObject:
-            return "~/.claude/settings.json must contain a JSON object. It was not changed."
+        case .settingsNotAnObject(let path):
+            return "\(path) must contain a JSON object. It was not changed."
         case .io(let message):
             return message
         }
     }
 }
 
-/// Installs the hook script and merges hook entries into `~/.claude/settings.json` (spec section 6).
+/// Installs the hook script and merges hook entries into a provider's settings (spec section 6, BUB-10):
+/// `~/.claude/settings.json`, `~/.codex/hooks.json` or `~/.gemini/settings.json`. All three use the
+/// same shape: `{"hooks": {"<Event>": [{"hooks": [{"type": "command", "command": "…"}]}]}}`.
 public struct HookInstaller: Sendable {
-    public static let events = ["SessionStart", "UserPromptSubmit", "Notification", "Stop"]
+    /// Claude Code's events.
+    public static let events = events(for: .claude)
+
+    /// The events each provider reports start, working, needs-you and done through.
+    public static func events(for provider: ProviderID) -> [String] {
+        switch provider {
+        case .claude: return ["SessionStart", "UserPromptSubmit", "Notification", "Stop"]
+        case .codex: return ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop"]
+        case .gemini: return ["SessionStart", "BeforeAgent", "Notification", "AfterAgent"]
+        }
+    }
+
+    /// Extra fields on our entry: Gemini CLI shows hooks by name.
+    static func entryExtras(for provider: ProviderID) -> [String: Any] {
+        provider == .gemini ? ["name": "bubblegum"] : [:]
+    }
     /// Substring identifying our entries in settings.json.
     public static let marker = "Bubblegum/hook.sh"
     /// Markers of entries written under previous names ("Flamingo/hook.sh" also matches
@@ -91,10 +136,17 @@ public struct HookInstaller: Sendable {
     public var script: String { Self.script(eventsDirectory: paths.eventsDirectory) }
 
     public var paths: AppPaths
+    public var provider: ProviderID
 
-    public init(paths: AppPaths = .standard) {
+    public init(paths: AppPaths = .standard, provider: ProviderID = .claude) {
         self.paths = paths
+        self.provider = provider
     }
+
+    public var events: [String] { Self.events(for: provider) }
+    public var settingsFile: URL { paths.hookSettingsFile(provider) }
+    public var settingsBackup: URL { settingsFile.appendingPathExtension("bubblegum-backup") }
+    var settingsDirectory: URL { settingsFile.deletingLastPathComponent() }
 
     /// The command string stored in settings.json. The path contains a space, so it is quoted.
     public var hookCommand: String { "\"\(paths.hookScript.path)\"" }
@@ -105,15 +157,15 @@ public struct HookInstaller: Sendable {
     public func isInstalled() -> Bool {
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: paths.hookScript.path),
-              let data = try? Data(contentsOf: paths.claudeSettings),
+              let data = try? Data(contentsOf: settingsFile),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return Self.containsAllEntries(obj, command: hookCommand)
+        return Self.containsAllEntries(obj, command: hookCommand, events: events)
     }
 
     /// True when settings.json still has entries for a hook script that is not this install's
     /// (e.g. the pre-rename `…/Flamingo/hook.sh`), so they need rewriting.
     public func hasStaleEntries() -> Bool {
-        guard let data = try? Data(contentsOf: paths.claudeSettings),
+        guard let data = try? Data(contentsOf: settingsFile),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let hooks = obj["hooks"] as? [String: Any] else { return false }
         let command = hookCommand
@@ -128,7 +180,7 @@ public struct HookInstaller: Sendable {
 
     /// Installed means every event has an entry with exactly this install's command
     /// (an entry for an old script path does not count).
-    static func containsAllEntries(_ settings: [String: Any], command: String) -> Bool {
+    static func containsAllEntries(_ settings: [String: Any], command: String, events: [String] = events) -> Bool {
         guard let hooks = settings["hooks"] as? [String: Any] else { return false }
         return events.allSatisfy { event in
             guard let groups = hooks[event] as? [[String: Any]] else { return false }
@@ -178,7 +230,7 @@ public struct HookInstaller: Sendable {
 
     func mergeSettings() throws {
         let fm = FileManager.default
-        let url = paths.claudeSettings
+        let url = settingsFile
         var settings: [String: Any] = [:]
         let exists = fm.fileExists(atPath: url.path)
 
@@ -192,12 +244,12 @@ public struct HookInstaller: Sendable {
                 do { parsed = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) } catch {
                     throw HookInstallError.invalidSettingsJSON(url.path)
                 }
-                guard let obj = parsed as? [String: Any] else { throw HookInstallError.settingsNotAnObject }
+                guard let obj = parsed as? [String: Any] else { throw HookInstallError.settingsNotAnObject(url.path) }
                 settings = obj
             }
         }
 
-        let merged = Self.merge(settings, command: hookCommand)
+        let merged = Self.merge(settings, command: hookCommand, events: events, extras: Self.entryExtras(for: provider))
         let out: Data
         do {
             out = try JSONSerialization.data(withJSONObject: merged, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -206,12 +258,12 @@ public struct HookInstaller: Sendable {
         }
 
         do {
-            try fm.createDirectory(at: paths.claudeDirectory, withIntermediateDirectories: true)
+            try fm.createDirectory(at: settingsDirectory, withIntermediateDirectories: true)
             if exists {
-                if fm.fileExists(atPath: paths.claudeSettingsBackup.path) {
-                    try fm.removeItem(at: paths.claudeSettingsBackup)
+                if fm.fileExists(atPath: settingsBackup.path) {
+                    try fm.removeItem(at: settingsBackup)
                 }
-                try fm.copyItem(at: url, to: paths.claudeSettingsBackup)
+                try fm.copyItem(at: url, to: settingsBackup)
             }
             var data = out
             data.append(0x0A)
@@ -222,7 +274,8 @@ public struct HookInstaller: Sendable {
     }
 
     /// Pure merge: for each event drop previous entries of ours, keep everything else, append ours.
-    public static func merge(_ settings: [String: Any], command: String) -> [String: Any] {
+    public static func merge(_ settings: [String: Any], command: String, events: [String] = events,
+                             extras: [String: Any] = [:]) -> [String: Any] {
         var settings = settings
         var hooks = settings["hooks"] as? [String: Any] ?? [:]
         for event in events {
@@ -236,7 +289,8 @@ public struct HookInstaller: Sendable {
                 g["hooks"] = kept
                 return g
             }
-            groups.append(["hooks": [["type": "command", "command": command]]])
+            let entry: [String: Any] = ["type": "command", "command": command].merging(extras) { a, _ in a }
+            groups.append(["hooks": [entry]])
             hooks[event] = groups
         }
         settings["hooks"] = hooks

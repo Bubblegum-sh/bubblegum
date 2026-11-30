@@ -5,7 +5,9 @@ import BubblegumCore
 struct NewSessionView: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var providers: ProviderDetector
     @Environment(\.theme) private var theme
+    @Environment(\.openSettings) private var openSettings
     @FocusState private var filterFocused: Bool
 
     var body: some View {
@@ -50,6 +52,8 @@ struct NewSessionView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 16)
 
+                providerPicker
+
                 Rectangle().fill(theme.borderC).frame(height: 1)
 
                 HStack(spacing: 10) {
@@ -92,6 +96,80 @@ struct NewSessionView: View {
     }
 
     private var group: SessionGroup? { store.group(store.newSessionGroupId) }
+
+    // MARK: Provider (BUB-10)
+
+    /// Ready providers only; hidden when just one is Ready. No keyboard shortcuts.
+    @ViewBuilder
+    private var providerPicker: some View {
+        let ready = providers.ready
+        if ready.count > 1 {
+            HStack(spacing: 12) {
+                GroupLabel(text: "Provider")
+                HStack(spacing: 2) {
+                    ForEach(ready, id: \.self) { id in
+                        providerOption(id)
+                    }
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 8).fill(theme.sidebarC))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderC))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Provider")
+                Button("Manage…") { openSettings() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.accentTextC)
+                    .help("Settings › Providers")
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, notReadyNote == nil ? 14 : 6)
+        }
+        if let note = notReadyNote {
+            Text(note)
+                .font(.system(size: 11))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, ready.count > 1 ? 88 : 18)
+                .padding(.trailing, 18)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private func providerOption(_ id: ProviderID) -> some View {
+        let on = store.newSessionProvider == id
+        let isDefault = id == store.effectiveDefaultProvider
+        return Button { store.newSessionProvider = id } label: {
+            HStack(spacing: 8) {
+                ProviderTagText(provider: id)
+                Text(id.descriptor.displayName)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(on ? theme.text1 : theme.text2)
+                Spacer(minLength: 0)
+                if isDefault {
+                    Text("default").font(.system(size: 10)).foregroundStyle(theme.text3)
+                }
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? theme.selectedRowC : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1).opacity(on ? 1 : 0))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(id.descriptor.displayName + (isDefault ? ", default" : ""))
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+
+    /// "Gemini isn’t ready (installed, not signed in). Fix it in Settings › Providers."
+    private var notReadyNote: String? {
+        let names = (providers.statuses ?? []).filter { $0.state == .notSignedIn }.map(\.id.descriptor.displayName)
+        guard !names.isEmpty else { return nil }
+        let list = ListFormatter.localizedString(byJoining: names)
+        return "\(list) \(names.count == 1 ? "isn’t" : "aren’t") ready (installed, not signed in). Fix it in Settings › Providers."
+    }
 
     /// "New session", or "New session in [■ Work] group" from a group's Add new session.
     @ViewBuilder

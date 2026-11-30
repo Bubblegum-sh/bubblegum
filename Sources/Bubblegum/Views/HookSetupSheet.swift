@@ -1,25 +1,36 @@
 import SwiftUI
+import BubblegumCore
 
-/// H-1: one-time sheet offering to install the Claude Code hooks.
+/// H-1: sheet offering to install the hooks for every installed provider (Claude Code, and
+/// Codex / Gemini CLI when found, BUB-10).
 struct HookSetupSheet: View {
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let providers = store.providersMissingHooks.isEmpty ? [ProviderID.claude] : store.providersMissingHooks
+        let names = ListFormatter.localizedString(byJoining: providers.map(\.descriptor.fullName))
         VStack(alignment: .leading, spacing: 14) {
-            Text("Connect to Claude Code")
+            Text("Connect to \(names)")
                 .font(.system(size: 17, weight: .semibold))
-            Text("Bubblegum learns when a session is working, needs you, or is done through Claude Code’s official hooks. Without them, statuses and notifications won’t update.")
+            Text("Bubblegum learns when a session is working, needs you, or is done through each CLI’s official hooks. Without them, statuses and notifications won’t update.")
                 .font(.system(size: 13))
                 .foregroundStyle(theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
                 Label("Adds a small hook script to Application Support/Bubblegum", systemImage: "doc.badge.plus")
-                Label("Adds four hook entries to ~/.claude/settings.json (backed up to settings.json.bubblegum-backup first)", systemImage: "gearshape.2")
+                ForEach(providers, id: \.self) { p in
+                    Label("Adds four hook entries to \(Session.abbreviate(store.paths.hookSettingsFile(p).path)) (backed up to \(store.paths.hookSettingsFile(p).lastPathComponent).bubblegum-backup first)",
+                          systemImage: "gearshape.2")
+                }
+                if providers.contains(.codex) {
+                    Label("Codex asks you once to review and trust the new hooks the next time it starts", systemImage: "hand.raised")
+                }
                 Label("The hook does nothing outside Bubblegum sessions", systemImage: "checkmark.shield")
             }
             .font(.system(size: 12))
             .foregroundStyle(theme.text2)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Not Now") { store.showHookSheet = false }

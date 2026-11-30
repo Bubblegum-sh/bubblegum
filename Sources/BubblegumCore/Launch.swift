@@ -1,34 +1,80 @@
 import Foundation
 
-/// Builds the command that starts `claude` for a session (S-2).
+/// How a session's CLI is started.
+public enum LaunchMode: Equatable, Sendable {
+    /// A new conversation. `sessionId` names it up front where the CLI allows it (Claude, Gemini).
+    case new(sessionId: String?)
+    /// Continue this conversation.
+    case resume(id: String)
+    /// Continue the most recent conversation in the folder (Codex when its id is unknown).
+    case resumeLatest
+}
+
+/// Builds the command that starts a session's provider CLI (S-2, BUB-10).
 public enum LaunchCommand {
-    /// Exit code the launch script uses when `claude` is not on PATH.
-    public static let claudeNotFoundExitCode: Int32 = 127
+    /// Exit code the launch script uses when the provider's command is not on PATH.
+    public static let commandNotFoundExitCode: Int32 = 127
 
     /// Single-quotes a string for POSIX shells.
     public static func shellQuote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// The `-c` script run by the login + interactive shell. `resumeId` continues a saved
-    /// conversation; otherwise `newSessionId` (a UUID) names the new one, so its transcript is
-    /// `<session id>.jsonl` from the start.
-    public static func script(directory: String, resumeId: String?, newSessionId: String? = nil) -> String {
-        var claude = "exec claude"
-        if let resumeId, !resumeId.isEmpty {
-            claude += " --resume " + shellQuote(resumeId)
-        } else if let newSessionId, UUID(uuidString: newSessionId) != nil {
-            claude += " --session-id " + shellQuote(newSessionId)
+    /// Ids we pass on the command line: UUID-like tokens only, so nothing odd reaches the shell
+    /// even quoted. Codex accepts a session name too, but we only ever store its UUID.
+    static func isSafeId(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 128 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
+    /// The provider command line (without `exec`), e.g. `claude --resume 'abc'`, `codex resume --last`.
+    public static func command(provider: ProviderID, mode: LaunchMode) -> String {
+        let exe = provider.descriptor.executable
+        switch (provider, mode) {
+        case (.claude, .new(let id?)) where UUID(uuidString: id) != nil:
+            return exe + " --session-id " + shellQuote(id)
+        case (.claude, .resume(let id)) where isSafeId(id):
+            return exe + " --resume " + shellQuote(id)
+        case (.claude, .resumeLatest):
+            return exe + " --continue"
+        case (.codex, .resume(let id)) where isSafeId(id):
+            return exe + " resume " + shellQuote(id)
+        case (.codex, .resumeLatest):
+            return exe + " resume --last"
+        case (.gemini, .new(let id?)) where isSafeId(id):
+            return exe + " --session-id " + shellQuote(id)
+        case (.gemini, .resume(let id)) where isSafeId(id):
+            return exe + " --resume " + shellQuote(id)
+        case (.gemini, .resumeLatest):
+            return exe + " --resume latest"
+        default:
+            return exe
         }
-        let notFound = "printf '\\r\\n\\033[1mclaude was not found in your PATH.\\033[0m\\r\\n"
-            + "Install Claude Code, or check that ~/.zshrc (or ~/.zprofile) adds it to PATH.\\r\\n'; "
-            + "exit \(claudeNotFoundExitCode)"
-        return "cd \(shellQuote(directory)) && { command -v claude >/dev/null 2>&1 || { \(notFound); }; \(claude); }"
+    }
+
+    /// The `-c` script run by the login + interactive shell: cd into the folder, explain and exit
+    /// with `commandNotFoundExitCode` when the command is missing, otherwise exec the CLI.
+    public static func script(provider: ProviderID, directory: String, mode: LaunchMode) -> String {
+        let d = provider.descriptor
+        let notFound = "printf '\\r\\n\\033[1m\(d.executable) was not found in your PATH.\\033[0m\\r\\n"
+            + "Install \(d.fullName) (\(d.installDocsURL.absoluteString)), or check that ~/.zshrc (or ~/.zprofile) adds it to PATH.\\r\\n'; "
+            + "exit \(commandNotFoundExitCode)"
+        return "cd \(shellQuote(directory)) && { command -v \(d.executable) >/dev/null 2>&1 || { \(notFound); }; exec \(command(provider: provider, mode: mode)); }"
+    }
+
+    /// Claude launch: `resumeId` continues a saved conversation; otherwise `newSessionId` (a UUID)
+    /// names the new one, so its transcript is `<session id>.jsonl` from the start.
+    public static func script(directory: String, resumeId: String?, newSessionId: String? = nil) -> String {
+        script(provider: .claude, directory: directory, mode: mode(resumeId: resumeId, newSessionId: newSessionId))
+    }
+
+    static func mode(resumeId: String?, newSessionId: String?) -> LaunchMode {
+        if let resumeId, !resumeId.isEmpty { return .resume(id: resumeId) }
+        return .new(sessionId: newSessionId)
     }
 
     /// Arguments for `$SHELL`: login + interactive, so ~/.zprofile and ~/.zshrc apply.
-    public static func arguments(directory: String, resumeId: String?, newSessionId: String? = nil) -> [String] {
-        ["-l", "-i", "-c", script(directory: directory, resumeId: resumeId, newSessionId: newSessionId)]
+    public static func arguments(provider: ProviderID, directory: String, mode: LaunchMode) -> [String] {
+        ["-l", "-i", "-c", script(provider: provider, directory: directory, mode: mode)]
     }
 
     /// The user's shell, falling back to zsh.
@@ -41,12 +87,14 @@ public enum LaunchCommand {
         return "/bin/zsh"
     }
 
-    /// Variables a running Claude Code sets for its own child processes.
+    /// Variables a running Claude Code (or Codex / Gemini CLI) sets for its own child processes.
     public static let inheritedSessionMarkers = [
         "CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH",
         "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED",
         "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
         "CLAUDE_CODE_SSE_PORT", "BUBBLEGUM_SESSION_ID", "FLAMINGO_SESSION_ID",
+        // Codex and Gemini equivalents, for an app launched from one of their terminals.
+        "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_SESSION_ID", "GEMINI_CLI",
     ]
 
     /// Environment for the child: the app's environment plus terminal and session variables.

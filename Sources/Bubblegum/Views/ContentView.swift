@@ -68,7 +68,7 @@ struct ContentView: View {
             Button("Restart") { if let id = store.confirmRestartId { store.restart(id) } }
             Button("Cancel", role: .cancel) { store.confirmRestartId = nil }
         } message: {
-            Text("Claude is working. Restarting stops the current task and resumes the conversation.")
+            Text("\(store.session(store.confirmRestartId)?.provider.descriptor.displayName ?? "Claude") is working. Restarting stops the current task and resumes the conversation.")
         }
         .confirmationDialog(
             "Delete “\(store.session(store.confirmDeleteId)?.name ?? "")”?",
@@ -81,12 +81,13 @@ struct ContentView: View {
         }
     }
 
-    /// S-8: the confirmation says when a running claude process will be stopped.
+    /// S-8: the confirmation says when a running CLI process will be stopped.
     private var deleteMessage: String {
-        let base = "The session is removed from Bubblegum. Claude’s transcript on disk is not touched."
+        let d = (store.session(store.confirmDeleteId)?.provider ?? .claude).descriptor
+        let base = "The session is removed from Bubblegum. \(d.displayName)’s transcript on disk is not touched."
         guard let id = store.confirmDeleteId, store.terminals.isRunning(id) else { return base }
         let working = store.session(id)?.status == .working
-        return (working ? "Claude is working. " : "") + "Its claude process will be stopped. " + base
+        return (working ? "\(d.displayName) is working. " : "") + "Its \(d.executable) process will be stopped. " + base
     }
 
     private func applyTerminalAppearance() {

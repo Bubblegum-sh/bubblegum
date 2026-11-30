@@ -51,11 +51,11 @@ final class TerminalController: NSObject, LocalProcessTerminalViewDelegate {
         view.optionAsMetaKey = true
     }
 
-    func start(directory: String, resumeId: String?, newSessionId: String?) {
+    func start(provider: ProviderID, directory: String, mode: LaunchMode) {
         let shell = LaunchCommand.shell()
         view.startProcess(
             executable: shell,
-            args: LaunchCommand.arguments(directory: directory, resumeId: resumeId, newSessionId: newSessionId),
+            args: LaunchCommand.arguments(provider: provider, directory: directory, mode: mode),
             environment: LaunchCommand.environment(sessionId: sessionId),
             execName: nil,
             currentDirectory: FileManager.default.fileExists(atPath: directory) ? directory : NSHomeDirectory()
@@ -108,16 +108,14 @@ final class TerminalRegistry {
         return !c.exited
     }
 
-    /// Starts a fresh process for the session, replacing any previous terminal. With `resume`,
-    /// `claude --resume <claudeSessionId>`; otherwise `claude --session-id <claudeSessionId>`.
-    func start(_ session: Session, resume: Bool) {
+    /// Starts a fresh process for the session's provider CLI, replacing any previous terminal.
+    func start(_ session: Session, mode: LaunchMode) {
         remove(session.id)
         let c = TerminalController(sessionId: session.id)
         c.registry = self
         style(c.view)
         controllers[session.id] = c
-        c.start(directory: session.directory, resumeId: resume ? session.claudeSessionId : nil,
-                newSessionId: resume ? nil : session.claudeSessionId)
+        c.start(provider: session.provider, directory: session.directory, mode: mode)
     }
 
     /// Terminates the process and drops the view.

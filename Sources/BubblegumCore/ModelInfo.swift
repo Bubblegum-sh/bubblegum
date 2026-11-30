@@ -26,7 +26,9 @@ public struct ModelInfo: Codable, Equatable, Sendable {
             raw.removeSubrange(r)
         }
         var parts = raw.split(separator: "-").map(String.init)
-        if parts.first == "claude" { parts.removeFirst() }
+        // Codex and Gemini model ids ("gpt-5.5-codex", "gemini-3-pro") are shown as they are.
+        guard parts.first == "claude" else { return id }
+        parts.removeFirst()
         // Drop a trailing date stamp (8 digits).
         if let last = parts.last, last.count == 8, last.allSatisfy(\.isNumber) { parts.removeLast() }
         let words = parts.filter { !$0.allSatisfy(\.isNumber) }
