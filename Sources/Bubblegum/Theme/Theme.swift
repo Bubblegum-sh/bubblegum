@@ -83,7 +83,14 @@ struct Theme: Equatable {
     /// BUB-10: a provider that is installed but not signed in (dot and status text).
     var signInWarning: NSColor { isDark ? .hex(0xF5C842) : .hex(0x9A7200) }
 
+    /// BUB-24 ⌘1…⌘9 badge on a row that isn't selected (text: `accentText`). The selected
+    /// row's badge is `accent` with `shortcutBadgeOnAccent` text.
+    var shortcutBadge: NSColor { isDark ? NSColor.hex(0xFF5C8A).withAlphaComponent(0.16) : .hex(0xFCE1EB) }
+    var shortcutBadgeOnAccent: NSColor { .hex(0x1C1B20) }
+
     // SwiftUI accessors
+    var shortcutBadgeC: Color { Color(nsColor: shortcutBadge) }
+    var shortcutBadgeOnAccentC: Color { Color(nsColor: shortcutBadgeOnAccent) }
     func groupC(_ c: GroupColor) -> Color { Color(nsColor: groupColor(c)) }
     var dangerC: Color { Color(nsColor: danger) }
     var popoverC: Color { Color(nsColor: popover) }
@@ -131,6 +138,9 @@ enum TFFont {
     static let toolbarTitle = Font.system(size: 13, weight: .semibold)
     static let path = Font.system(size: 11)
     static let time = Font.system(size: 11)
+    static let shortcutBadge = Font(
+        NSFont(name: "JetBrainsMono-Bold", size: 11) ?? NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
+    )
 }
 
 /// Terminal font: JetBrains Mono if installed, otherwise the system monospace.

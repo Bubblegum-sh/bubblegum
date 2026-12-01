@@ -28,6 +28,8 @@ final class SessionStore: ObservableObject {
     /// True when `renamingId` is being edited in the top bar rather than its sidebar row.
     @Published private(set) var renamingInHeader = false
     @Published var showQuickSwitcher = false
+    /// BUB-24: ⌘ is being held alone, so sidebar rows show their ⌘1…⌘9 badges.
+    @Published var shortcutHintsVisible = false
     /// The New session sheet (⌘T) and its filter / focused row.
     @Published var showNewSession = false
     @Published var newSessionFilter = ""
@@ -162,6 +164,9 @@ final class SessionStore: ObservableObject {
     }
 
     var visibleIds: [UUID] { SidebarLayout.visibleIds(sidebarItems) }
+
+    /// Sessions ⌘1…⌘9 switch to, in order (BUB-24).
+    var shortcutIds: [UUID] { SidebarLayout.shortcutIds(sidebarItems, sessions: sessions) }
 
     func group(_ id: UUID?) -> SessionGroup? {
         guard let id else { return nil }
@@ -727,10 +732,11 @@ final class SessionStore: ObservableObject {
         terminalFocusRequest += 1
     }
 
-    /// F-3: ⌘1…⌘9.
+    /// F-3: ⌘1…⌘9. Archived sessions are skipped (BUB-24), matching the shortcut hints.
     func selectVisible(index: Int) {
+        shortcutHintsVisible = false
         if showNewSession { openRecent(at: index); return }
-        let ids = visibleIds
+        let ids = shortcutIds
         guard ids.indices.contains(index) else { return }
         select(ids[index])
     }

@@ -31,6 +31,7 @@ enum DebugSnapshot {
                     let field = (r as? NSTextView)?.isFieldEditor == true ? " (field editor: \((r as? NSTextView)?.string ?? ""))" : ""
                     try? "renaming=\(store.renamingId == store.selectedId) \(r.map { String(describing: type(of: $0)) } ?? "nil")\(field)"
                         .write(toFile: "\(prefix)-responder-\(UUID().uuidString.prefix(4)).txt", atomically: true, encoding: .utf8)
+                case "hints": store.shortcutHintsVisible = true
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
                 case "codex": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .codex)

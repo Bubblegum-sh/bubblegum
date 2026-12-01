@@ -68,6 +68,13 @@ public enum SidebarLayout {
         items.compactMap { if case .row(let id) = $0 { return id } else { return nil } }
     }
 
+    /// BUB-24: the sessions ⌘1…⌘9 switch to, in order: the first nine visible rows that are
+    /// not archived (search results included). The shortcut hints badge exactly these rows.
+    public static func shortcutIds(_ items: [SidebarItem], sessions: [Session]) -> [UUID] {
+        let archived = Set(sessions.lazy.filter(\.isArchived).map(\.id))
+        return Array(visibleIds(items).lazy.filter { !archived.contains($0) }.prefix(9))
+    }
+
     /// Case-insensitive substring match on name, folder path, and the subtitle's own text
     /// (Claude's terminal title or question). Not the status words the subtitle falls back to
     /// ("Paused · …", "Session ended"): "pa" would otherwise match every paused session.
