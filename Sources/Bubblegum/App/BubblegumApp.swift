@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let providers = ProviderDetector()
     lazy var store = SessionStore(settings: settings, providers: providers)
     private var keyMonitor: Any?
+    private lazy var shortcutHints = ShortcutHintsController(store: store)
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Needed when run as a bare executable (`swift run`); a no-op inside the .app bundle.
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         settings.applyAppAppearance()
         store.start()
+        shortcutHints.start()
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
         DebugSnapshot.runIfRequested(store: store, settings: settings)

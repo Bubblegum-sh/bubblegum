@@ -27,9 +27,10 @@ struct SidebarView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
+                        let shortcutIds = store.shortcutHintsVisible ? store.shortcutIds : []
                         LazyVStack(alignment: .leading, spacing: 2) {
                             ForEach(store.sidebarItems) { item in
-                                itemView(item, now: context.date)
+                                itemView(item, now: context.date, shortcutIds: shortcutIds)
                                     .modifier(SidebarDragDrop(item: item, drag: dragItem(item)))
                             }
                         }
@@ -125,7 +126,7 @@ struct SidebarView: View {
     // MARK: List items (L-1)
 
     @ViewBuilder
-    private func itemView(_ item: SidebarItem, now: Date) -> some View {
+    private func itemView(_ item: SidebarItem, now: Date, shortcutIds: [UUID]) -> some View {
         switch item {
         case .label(let text):
             GroupLabel(text: text)
@@ -162,6 +163,7 @@ struct SidebarView: View {
             .accessibilityValue(isOpen ? "expanded" : "collapsed")
         case .row(let id):
             if let s = store.session(id) {
+                let hints = store.shortcutHintsVisible
                 SessionRow(
                     session: s,
                     isSelected: store.selectedId == id,
@@ -169,7 +171,9 @@ struct SidebarView: View {
                     now: now,
                     // Rows under their own heading don't repeat the group.
                     groupTag: (s.isArchived || !store.query.isEmpty) ? store.group(s.groupId) : nil,
-                    showsProvider: store.showsProviderPrefix
+                    showsProvider: store.showsProviderPrefix,
+                    shortcutHint: hints ? shortcutIds.firstIndex(of: id).map { $0 + 1 } : nil,
+                    showsShortcutHints: hints
                 )
             }
         }

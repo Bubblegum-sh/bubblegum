@@ -361,8 +361,24 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         let expected: [SidebarItem] = [.ungrouped(count: 300)] + active.map { .row($0.id) }
             + [.newGroup, .archivedToggle(count: 200, isOpen: true)] + archived.map { .row($0.id) }
         #expect(items == expected)
-        // ⌘1…⌘9 / next / previous walk active first, then archived.
+        // Next / previous walk active first, then archived (⌘1…⌘9 skip archived: below).
         #expect(SidebarLayout.visibleIds(items) == active.map(\.id) + archived.map(\.id))
+    }
+
+    @Test func shortcutsTakeFirstNineActiveRows() {
+        // BUB-24: ⌘1…⌘9 skip archived rows, even with Archived expanded or in search results.
+        let items = SidebarLayout.items(sessions: sessions, query: "", archivedOpen: true)
+        #expect(SidebarLayout.shortcutIds(items, sessions: sessions) == Array(active.prefix(9).map(\.id)))
+        let search = SidebarLayout.items(sessions: sessions, query: "session 4", archivedOpen: false)
+        let hits = SidebarLayout.visibleIds(search).filter { id in !archived.contains { $0.id == id } }
+        #expect(SidebarLayout.shortcutIds(search, sessions: sessions) == Array(hits.prefix(9)))
+        // Fewer than nine: only those; only archived: none.
+        let few = Array(active.prefix(3)) + Array(archived.prefix(2))
+        let fewItems = SidebarLayout.items(sessions: few, query: "", archivedOpen: true)
+        #expect(SidebarLayout.shortcutIds(fewItems, sessions: few) == few.prefix(3).map(\.id))
+        let onlyArchived = Array(archived.prefix(4))
+        let archItems = SidebarLayout.items(sessions: onlyArchived, query: "", archivedOpen: true)
+        #expect(SidebarLayout.shortcutIds(archItems, sessions: onlyArchived).isEmpty)
     }
 
     @Test func collapsedArchiveHidesOnlyArchivedRows() {

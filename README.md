@@ -48,7 +48,7 @@ Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them
 | ⌘O / ⌘N | Open project… / Quick session |
 | ⌘K | Quick switcher |
 | ⌘F | Search sessions |
-| ⌘1 … ⌘9 | Select a session (or open a recent project in the New session sheet) |
+| ⌘1 … ⌘9 | Select one of the first nine sessions, archived ones skipped (or open a recent project in the New session sheet). Hold ⌘ to see the numbers on the sidebar rows |
 | ⇧⌘] / ⇧⌘[ | Next / previous session |
 | ⌘R | Rename |
 | ⇧⌘A | Archive / unarchive |

@@ -109,13 +109,16 @@ struct ContentView: View {
 /// traffic lights are vertically centered on the sidebar's top row and the 52 pt
 /// detail header, as on the Main window artboard.
 struct WindowChrome: NSViewRepresentable {
+    /// Also tells the main window apart from Settings (BUB-24 shortcut hints).
+    static let toolbarIdentifier = "BubblegumMain"
+
     final class ChromeView: NSView {
         private var observers: [NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, window.toolbar == nil else { return }
-            let toolbar = NSToolbar(identifier: "BubblegumMain")
+            let toolbar = NSToolbar(identifier: WindowChrome.toolbarIdentifier)
             toolbar.displayMode = .iconOnly
             toolbar.allowsUserCustomization = false
             window.toolbar = toolbar

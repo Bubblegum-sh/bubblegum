@@ -13,6 +13,9 @@ struct SessionRow: View {
     var groupTag: SessionGroup? = nil
     /// BUB-10: start the subtitle with the provider name ("Codex · Needs permission: npm i").
     var showsProvider = false
+    /// BUB-24: while ⌘ is held, the row's ⌘N number (1…9), or nil for a row ⌘N can't reach.
+    var shortcutHint: Int? = nil
+    var showsShortcutHints = false
 
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
@@ -44,8 +47,14 @@ struct SessionRow: View {
 
             if !isRenaming {
                 meta
-                    .opacity(showsMenu ? 0 : 1)
-                    .overlay(alignment: .trailing) { menuButton }
+                    .opacity(showsMenu || showsShortcutHints ? 0 : 1)
+                    .overlay(alignment: .trailing) {
+                        if showsShortcutHints {
+                            if let n = shortcutHint { shortcutBadge(n) }
+                        } else {
+                            menuButton
+                        }
+                    }
             }
         }
         .background(
@@ -53,13 +62,34 @@ struct SessionRow: View {
                 .fill(isSelected ? theme.selectedRowC : (hover ? theme.elevatedC.opacity(0.5) : .clear))
         )
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.accentC, lineWidth: 2).opacity(rowFocused ? 1 : 0))
-        .opacity(session.isArchived ? 0.72 : 1)
+        .opacity(rowOpacity)
         .onHover { hover = $0 }
         .contextMenu { SessionMenuItems(session: session) }
         .anchorPreference(key: SessionInfoAnchorKey.self, value: .bounds) { store.infoSessionId == session.id ? $0 : nil }
     }
 
     private var showsMenu: Bool { hover || menuFocused }
+
+    /// While the hints show, rows ⌘N can't reach (archived, past the 9th) step back.
+    private var rowOpacity: Double {
+        if showsShortcutHints && shortcutHint == nil && !isRenaming { return 0.45 }
+        return session.isArchived ? 0.72 : 1
+    }
+
+    /// BUB-24 badge in place of the time/unread. The text alone carries the meaning.
+    private func shortcutBadge(_ n: Int) -> some View {
+        Text("⌘\(n)")
+            .font(TFFont.shortcutBadge)
+            .foregroundStyle(isSelected ? theme.shortcutBadgeOnAccentC : theme.accentTextC)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .frame(minWidth: 30)
+            .background(RoundedRectangle(cornerRadius: 6).fill(isSelected ? theme.accentC : theme.shortcutBadgeC))
+            .padding(.trailing, 10)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+    }
 
     /// Same spot as a group heading's "…": 3 + 22/2 = 14 pt from the edge, over the unread dot.
     private var menuButton: some View {
