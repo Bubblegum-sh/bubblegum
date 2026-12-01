@@ -31,9 +31,9 @@ struct SignInWarningDot: View {
     }
 }
 
-/// Sidebar footer (bottom left): `sh` (always, BUB-19), one tag per installed provider, a pink ring
-/// on what the selected session runs now, its name (and "· default"), then Settings. Clicking the
-/// tags opens Settings › Providers.
+/// Sidebar footer (bottom left): one tag per installed provider, a pink ring on the agent the
+/// selected session runs now (none in a terminal session at its shell, BUB-19), its name (and
+/// "· default"), then Settings. Clicking the tags opens Settings › Providers.
 struct ProviderFooter: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var providers: ProviderDetector
@@ -41,7 +41,7 @@ struct ProviderFooter: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let installed = [Self.terminalStatus] + installedStatuses
+        let installed = installedStatuses
         let active = store.selected?.currentProvider ?? store.effectiveDefaultProvider
         let isDefault = active == store.effectiveDefaultProvider
         HStack(spacing: 6) {
@@ -69,9 +69,6 @@ struct ProviderFooter: View {
         }
     }
 
-    /// The shell is always there.
-    private static let terminalStatus = ProviderStatus(id: .terminal, state: .ready)
-
     /// "Terminal", "Claude · in terminal" (BUB-19), "Claude · default".
     private func footerText(active: ProviderID, isDefault: Bool) -> String {
         if active == .terminal { return active.descriptor.displayName }
@@ -90,8 +87,7 @@ struct ProviderFooter: View {
 
     private func mark(_ status: ProviderStatus, isActive: Bool, isDefault: Bool) -> some View {
         let warn = status.state == .notSignedIn
-        let color = warn ? theme.text3 : (status.id == .terminal ? theme.text2 : theme.text1)
-        return ProviderTagText(provider: status.id, size: 12, color: color)
+        return ProviderTagText(provider: status.id, size: 12, color: warn ? theme.text3 : theme.text1)
             .frame(minWidth: 30, minHeight: 26)
             .padding(.horizontal, 2)
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1.5).opacity(isActive ? 1 : 0))
@@ -126,7 +122,6 @@ enum ProviderStatusText {
     }
 
     static func short(_ s: ProviderStatus) -> String {
-        if s.id == .terminal { return "Always available" }
         switch s.state {
         case .ready: return "Ready"
         case .notSignedIn: return "Not signed in"
