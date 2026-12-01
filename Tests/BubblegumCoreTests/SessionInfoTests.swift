@@ -242,7 +242,7 @@ private func date(_ s: String) -> Date { ClaudeSessionInfoProvider.parseTimestam
 @Suite struct NewSessionIdLaunchTests {
     @Test func newConversationIsNamedUpFront() {
         let id = "0b3f6c5e-8f43-4e43-9b8e-2a1d5c7e9f10"
-        #expect(LaunchCommand.script(directory: "/x", resumeId: nil, newSessionId: id).contains("exec claude --session-id '\(id)'"))
+        #expect(LaunchCommand.script(directory: "/x", resumeId: nil, newSessionId: id).contains("; claude --session-id '\(id)'; "))
         // Resume wins; a non-UUID is never passed.
         let resumed = LaunchCommand.script(directory: "/x", resumeId: "abc", newSessionId: id)
         #expect(resumed.contains("--resume 'abc'") && !resumed.contains("--session-id"))

@@ -115,7 +115,7 @@ final class SessionStore: ObservableObject {
         started = true
 
         terminals.onExit = { [weak self] id, code in self?.processExited(id, exitCode: code) }
-        terminals.onTitle = { [weak self] id, title in self?.mutate(id) { $0.terminalTitle = title } }
+        terminals.onTitle = { [weak self] id, title in self?.titleChanged(id, title: title) }
         notifier.onOpen = { [weak self] id in self?.select(id, focusTerminal: true) }
         notifier.setUp()
 
@@ -855,6 +855,18 @@ final class SessionStore: ObservableObject {
     }
 
     // MARK: Terminal sessions (BUB-19)
+
+    private func titleChanged(_ id: UUID, title: String) {
+        guard title == LaunchCommand.agentExitedTitle else {
+            mutate(id) { $0.terminalTitle = title }
+            return
+        }
+        // The agent session's CLI exited (`/exit`): its shell takes over as a plain terminal.
+        guard session(id)?.isTerminal == false else { return }
+        foregroundSeen[id] = nil
+        mutate(id) { $0.agentSessionBecameTerminal(); $0.lastActivity = Date() }
+        persist()
+    }
 
     /// What the shell in each running terminal session is doing: at its prompt (Shell), running a
     /// command (Running), or running an agent. An agent's own status comes from its hooks; this

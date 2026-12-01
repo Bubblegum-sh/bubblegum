@@ -188,6 +188,21 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         status = .shell
     }
 
+    /// An agent session's CLI exited and its shell took over (BUB-19): from now on it is a terminal
+    /// session whose last agent was that CLI (export and Session Info keep its conversation).
+    public mutating func agentSessionBecameTerminal() {
+        guard !isTerminal else { return }
+        lastAgent = provider
+        exitedAgent = provider
+        provider = .terminal
+        activeAgent = nil
+        foregroundCommand = nil
+        terminalTitle = nil
+        lastMessage = nil
+        commandNotFound = false
+        status = .shell
+    }
+
     /// A terminal session's subtitle while no agent runs in it.
     private var shellSubtitle: String {
         switch status {

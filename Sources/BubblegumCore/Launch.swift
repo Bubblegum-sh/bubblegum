@@ -51,14 +51,24 @@ public enum LaunchCommand {
         }
     }
 
+    /// Window title the launch script sets when the agent has exited, just before it becomes an
+    /// interactive shell: the app turns the session into a terminal session (BUB-19).
+    public static let agentExitedTitle = "bubblegum:agent-exited"
+
     /// The `-c` script run by the login + interactive shell: cd into the folder, explain and exit
-    /// with `commandNotFoundExitCode` when the command is missing, otherwise exec the CLI.
-    public static func script(provider: ProviderID, directory: String, mode: LaunchMode) -> String {
+    /// with `commandNotFoundExitCode` when the command is missing, otherwise run the CLI. When it
+    /// exits (`/exit`, ⌃D), the script announces it with `agentExitedTitle` and replaces itself
+    /// with an interactive login shell in the same folder (same pid), so the session carries on
+    /// as a plain terminal. `set -m` gives the CLI its own process group, so the terminal's
+    /// foreground tells it apart from the shell.
+    public static func script(provider: ProviderID, directory: String, mode: LaunchMode, shell: String = "/bin/zsh") -> String {
         let d = provider.descriptor
         let notFound = "printf '\\r\\n\\033[1m\(d.executable) was not found in your PATH.\\033[0m\\r\\n"
             + "Install \(d.fullName) (\(d.installDocsURL.absoluteString)), or check that ~/.zshrc (or ~/.zprofile) adds it to PATH.\\r\\n'; "
             + "exit \(commandNotFoundExitCode)"
-        return "cd \(shellQuote(directory)) && { command -v \(d.executable) >/dev/null 2>&1 || { \(notFound); }; exec \(command(provider: provider, mode: mode)); }"
+        let handOff = "printf '\\033]2;\(agentExitedTitle)\\007'; exec \(shellQuote(shell)) -l -i"
+        return "cd \(shellQuote(directory)) && { command -v \(d.executable) >/dev/null 2>&1 || { \(notFound); }; "
+            + "set -m 2>/dev/null; \(command(provider: provider, mode: mode)); \(handOff); }"
     }
 
     /// Claude launch: `resumeId` continues a saved conversation; otherwise `newSessionId` (a UUID)
@@ -77,7 +87,7 @@ public enum LaunchCommand {
     /// starts in the session's folder.
     public static func arguments(provider: ProviderID, directory: String, mode: LaunchMode) -> [String] {
         guard provider.isAgent else { return ["-l", "-i"] }
-        return ["-l", "-i", "-c", script(provider: provider, directory: directory, mode: mode)]
+        return ["-l", "-i", "-c", script(provider: provider, directory: directory, mode: mode, shell: shell())]
     }
 
     /// The user's shell, falling back to zsh.

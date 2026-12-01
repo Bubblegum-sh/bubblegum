@@ -38,8 +38,28 @@ import Testing
     @Test func launchesALoginShellWithoutCommand() {
         let args = LaunchCommand.arguments(provider: .terminal, directory: "/tmp/x", mode: .new(sessionId: nil))
         #expect(args == ["-l", "-i"])
-        // Agents still get the cd + exec script.
+        // Agents still get the cd + run script.
         #expect(LaunchCommand.arguments(provider: .claude, directory: "/tmp/x", mode: .new(sessionId: nil)).contains("-c"))
+    }
+
+    @Test func agentExitHandsOverToAShell() {
+        let s = LaunchCommand.script(provider: .codex, directory: "/x", mode: .new(sessionId: nil), shell: "/bin/zsh")
+        #expect(s.contains("; codex; printf '\\033]2;\(LaunchCommand.agentExitedTitle)\\007'; exec '/bin/zsh' -l -i; }"))
+        #expect(!s.contains("exec codex"))
+    }
+
+    @Test func agentSessionBecomesTerminal() {
+        var s = Session(name: "a", directory: home + "/code/bubblegum", provider: .claude, providerSessionId: "c1", status: .idle)
+        s.modelInfo = ModelInfo(model: "claude-opus-5-5", effort: "high")
+        s.terminalTitle = "✳ Done"
+        s.agentSessionBecameTerminal()
+        #expect(s.provider == .terminal)
+        #expect(s.lastAgent == .claude)
+        #expect(s.conversationProvider == .claude)
+        #expect(s.providerSessionId == "c1")
+        #expect(s.status == .shell)
+        #expect(s.subtitle == "Claude exited · ~/code/bubblegum")
+        #expect(s.currentProvider == .terminal)
     }
 
     @Test func alwaysStartsFresh() {
