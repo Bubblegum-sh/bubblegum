@@ -107,6 +107,9 @@ public enum ProviderResume {
                             claudeProjects: URL = ClaudeTranscripts.projectsDirectory(),
                             newId: () -> String = { UUID().uuidString.lowercased() }) -> (mode: LaunchMode, storeId: String?) {
         switch s.provider {
+        case .terminal:
+            // A fresh shell every time: there is no conversation to continue (BUB-19).
+            return (.new(sessionId: nil), nil)
         case .claude, .gemini:
             // Resume only a conversation the CLI actually saved; otherwise name a new one up front.
             if resume, let id = s.providerSessionId,

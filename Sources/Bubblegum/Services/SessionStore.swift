@@ -35,7 +35,8 @@ final class SessionStore: ObservableObject {
     @Published var newSessionFilter = ""
     @Published var newSessionIndex = 0
     @Published private(set) var recents = RecentProjects()
-    /// BUB-10: the provider picked in the New session sheet (preselected with the default).
+    /// BUB-10: the provider picked in the New session sheet (preselected with the default, or
+    /// Terminal from ⇧⌘T, BUB-19).
     @Published var newSessionProvider: ProviderID = .claude
     @Published var quickSwitcherHighlight: UUID?
     /// Hooks are installed for every installed provider (Claude until detection has run).
@@ -79,6 +80,10 @@ final class SessionStore: ObservableObject {
     private var watcher: HookEventWatcher?
     private var started = false
     private var mouseDownMonitor: Any?
+    /// BUB-19: polls terminal sessions' foreground process (Running status, agent exit fallback).
+    private var foregroundTimer: Timer?
+    /// The last foreground process group seen per terminal session, and what it runs.
+    private var foregroundSeen: [UUID: (pid: pid_t, command: ForegroundProcess.Command?)] = [:]
 
     init(paths: AppPaths = .standard, settings: AppSettings, providers: ProviderDetector) {
         self.paths = paths
@@ -110,7 +115,7 @@ final class SessionStore: ObservableObject {
         started = true
 
         terminals.onExit = { [weak self] id, code in self?.processExited(id, exitCode: code) }
-        terminals.onTitle = { [weak self] id, title in self?.mutate(id) { $0.terminalTitle = title } }
+        terminals.onTitle = { [weak self] id, title in self?.titleChanged(id, title: title) }
         notifier.onOpen = { [weak self] id in self?.select(id, focusTerminal: true) }
         notifier.setUp()
 
@@ -138,6 +143,9 @@ final class SessionStore: ObservableObject {
         }
         git.start()
         git.track(selected?.directory)
+        foregroundTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollForeground() }
+        }
 
         refreshHookState()
         let key = "didOfferHookInstall"
@@ -210,15 +218,19 @@ final class SessionStore: ObservableObject {
 
     /// S-1: ⌘T or "+" opens the New session sheet. From a group's "Add new session" it is
     /// titled for that group and the new session goes into it; any other way, Ungrouped.
-    func showNewSessionSheet(inGroup groupId: UUID? = nil) {
+    /// `terminal` (⇧⌘T, BUB-19) opens it with Terminal picked instead of the default provider.
+    func showNewSessionSheet(inGroup groupId: UUID? = nil, terminal: Bool = false) {
         showQuickSwitcher = false
         newSessionGroupId = group(groupId)?.id
         if recents.prune() { saveRecents() }
         newSessionFilter = ""
         newSessionIndex = 0
-        newSessionProvider = effectiveDefaultProvider
+        newSessionProvider = terminal ? .terminal : effectiveDefaultProvider
         showNewSession = true
     }
+
+    /// The sheet is set to start a terminal rather than an agent.
+    var newSessionIsTerminal: Bool { newSessionProvider == .terminal }
 
     func closeNewSessionSheet() {
         showNewSession = false
@@ -245,6 +257,7 @@ final class SessionStore: ObservableObject {
     private func takeNewSessionProvider() -> ProviderID {
         let fallback = effectiveDefaultProvider
         guard showNewSession else { return fallback }
+        if newSessionProvider == .terminal { return .terminal } // always available
         if let statuses = providers.statuses, !ProviderRules.ready(statuses).contains(newSessionProvider) { return fallback }
         return newSessionProvider
     }
@@ -267,8 +280,8 @@ final class SessionStore: ObservableObject {
     }
 
     /// Quick session (⌘N): no project, starts in the Quick session folder from Settings
-    /// (~/Documents by default), always with the default provider. If that folder is gone,
-    /// Settings opens with the row highlighted.
+    /// (~/Documents by default) with the default provider, or as a terminal when the sheet has
+    /// Terminal picked (BUB-19). If that folder is gone, Settings opens with the row highlighted.
     func startQuickSession() {
         let folder = settings.quickSessionFolder
         guard RecentProjects.directoryExists(folder) else {
@@ -278,10 +291,12 @@ final class SessionStore: ObservableObject {
             settingsOpenRequest += 1
             return
         }
+        let provider: ProviderID = showNewSession && newSessionIsTerminal ? .terminal : effectiveDefaultProvider
         let groupId = takeNewSessionGroup()
         showNewSession = false
-        let name = SessionNaming.unique(SessionNaming.quickSessionName, existing: sessions.map(\.name))
-        createSession(directory: folder, name: name, groupId: groupId, quick: true, provider: effectiveDefaultProvider)
+        let base = provider == .terminal ? SessionNaming.quickTerminalName : SessionNaming.quickSessionName
+        let name = SessionNaming.unique(base, existing: sessions.map(\.name))
+        createSession(directory: folder, name: name, groupId: groupId, quick: true, provider: provider)
     }
 
     /// Open project… (⌘O): folder picker.
@@ -295,8 +310,10 @@ final class SessionStore: ObservableObject {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        panel.prompt = "Start Session"
-        panel.message = "Choose a project folder to run \(provider.descriptor.fullName) in"
+        panel.prompt = provider == .terminal ? "Open Terminal" : "Start Session"
+        panel.message = provider == .terminal
+            ? "Choose a folder to open a \(LaunchCommand.shellName()) prompt in"
+            : "Choose a project folder to run \(provider.descriptor.fullName) in"
         if let dir = selected?.directory { panel.directoryURL = URL(fileURLWithPath: dir) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         createSession(directory: url.path, groupId: groupId, provider: provider)
@@ -364,12 +381,19 @@ final class SessionStore: ObservableObject {
         // folder are skipped).
         recents.record(path: s.directory, skipping: [settings.quickSessionFolder])
         saveRecents()
+        foregroundSeen[id] = nil
         mutate(id) {
-            $0.status = .starting
+            $0.status = s.isTerminal ? .shell : .starting
             $0.commandNotFound = false
+            $0.exitCode = nil
             $0.terminalTitle = nil
             $0.lastMessage = nil
-            if isNew {
+            $0.activeAgent = nil
+            $0.exitedAgent = nil
+            $0.foregroundCommand = nil
+            if s.isTerminal {
+                // A fresh shell; the last agent's conversation stays for export and Session Info.
+            } else if isNew {
                 $0.providerSessionId = plan.storeId
                 $0.launchedAt = Date()
                 $0.modelInfo = nil
@@ -392,10 +416,10 @@ final class SessionStore: ObservableObject {
 
     // MARK: Restart / delete
 
-    /// S-6: confirm only when Working.
+    /// S-6: confirm only when Working (or, in a terminal, running a command).
     func requestRestart(_ id: UUID? = nil) {
         guard let id = id ?? selectedId, let s = session(id) else { return }
-        if s.status == .working { confirmRestartId = id } else { restart(id) }
+        if s.status == .working || s.status == .running { confirmRestartId = id } else { restart(id) }
     }
 
     func restart(_ id: UUID) {
@@ -679,8 +703,12 @@ final class SessionStore: ObservableObject {
     /// Saves the session's whole conversation as Markdown (from Claude Code's transcript).
     func exportSession(_ id: UUID? = nil) {
         guard let s = session(id ?? selectedId) else { return }
-        guard s.provider == .claude else {
-            showError("Export isn’t available for \(s.provider.descriptor.displayName) sessions",
+        guard let agent = s.conversationProvider else {
+            showError("Nothing to export yet", "No agent has run in “\(s.name)” yet. Start claude in it first.")
+            return
+        }
+        guard agent == .claude else {
+            showError("Export isn’t available for \(agent.descriptor.displayName) sessions",
                       "Bubblegum can export Claude Code conversations only for now.")
             return
         }
@@ -797,6 +825,13 @@ final class SessionStore: ObservableObject {
         for event in events {
             guard let i = sessions.firstIndex(where: { $0.id == event.appSessionId }) else { continue }
             var s = sessions[i]
+            var event = event
+            if s.isTerminal {
+                // BUB-19: only while an agent runs in the shell. A late event after it exited (the
+                // shell is back at its prompt) or after the shell ended must not bring it back.
+                guard case .command(let pid)? = terminals.foreground(s.id) else { continue }
+                if event.agent == nil { event.agent = foregroundCommand(s.id, pid: pid)?.agent }
+            }
             let alert = SessionReducer.apply(event, to: &s, isFocused: isFocused(s.id))
             sessions[i] = s
             changed = true
@@ -807,12 +842,71 @@ final class SessionStore: ObservableObject {
     }
 
     private func processExited(_ id: UUID, exitCode: Int32?) {
+        foregroundSeen[id] = nil
         mutate(id) {
             $0.status = .ended
-            $0.commandNotFound = exitCode == LaunchCommand.commandNotFoundExitCode
+            $0.exitCode = exitCode
+            $0.activeAgent = nil
+            $0.foregroundCommand = nil
+            $0.commandNotFound = !$0.isTerminal && exitCode == LaunchCommand.commandNotFoundExitCode
             $0.lastActivity = Date()
         }
         persist()
+    }
+
+    // MARK: Terminal sessions (BUB-19)
+
+    private func titleChanged(_ id: UUID, title: String) {
+        guard title == LaunchCommand.agentExitedTitle else {
+            mutate(id) { $0.terminalTitle = title }
+            return
+        }
+        // The agent session's CLI exited (`/exit`): its shell takes over as a plain terminal.
+        guard session(id)?.isTerminal == false else { return }
+        foregroundSeen[id] = nil
+        mutate(id) { $0.agentSessionBecameTerminal(); $0.lastActivity = Date() }
+        persist()
+    }
+
+    /// What the shell in each running terminal session is doing: at its prompt (Shell), running a
+    /// command (Running), or running an agent. An agent's own status comes from its hooks; this
+    /// only notices it start (when no hook has yet) and exit (when it has no exit hook).
+    private func pollForeground() {
+        var agentsChanged = false
+        for s in sessions where s.isTerminal && s.status.isRunning {
+            guard let state = terminals.foreground(s.id) else { continue }
+            switch state {
+            case .shell:
+                foregroundSeen[s.id] = nil
+                if s.activeAgent != nil {
+                    mutate(s.id) { $0.agentExited(); $0.lastActivity = Date() }
+                } else if s.status != .shell {
+                    mutate(s.id) { $0.status = .shell; $0.foregroundCommand = nil; $0.lastActivity = Date() }
+                }
+            case .command(let pid):
+                guard s.activeAgent == nil, let command = foregroundCommand(s.id, pid: pid) else { continue }
+                if let agent = command.agent {
+                    mutate(s.id) { $0.agentStarted(agent); $0.lastActivity = Date() }
+                    agentsChanged = true
+                } else if s.status != .running || s.foregroundCommand != command.text {
+                    mutate(s.id) {
+                        $0.status = .running
+                        $0.foregroundCommand = command.text
+                        $0.exitedAgent = nil
+                        $0.lastActivity = Date()
+                    }
+                }
+            }
+        }
+        if agentsChanged { persist() } // lastAgent
+    }
+
+    /// The command a terminal session's foreground process group runs, read once per group.
+    private func foregroundCommand(_ id: UUID, pid: pid_t) -> ForegroundProcess.Command? {
+        if let seen = foregroundSeen[id], seen.pid == pid { return seen.command }
+        let command = ForegroundProcess.command(pid: pid)
+        foregroundSeen[id] = (pid, command)
+        return command
     }
 
     // MARK: Persistence
@@ -844,6 +938,7 @@ final class SessionStore: ObservableObject {
     #endif
 
     func shutdown() {
+        foregroundTimer?.invalidate()
         persist()
         watcher?.stop()
         terminals.terminateAll()

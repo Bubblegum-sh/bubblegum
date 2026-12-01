@@ -68,7 +68,7 @@ struct ContentView: View {
             Button("Restart") { if let id = store.confirmRestartId { store.restart(id) } }
             Button("Cancel", role: .cancel) { store.confirmRestartId = nil }
         } message: {
-            Text("\(store.session(store.confirmRestartId)?.provider.descriptor.displayName ?? "Claude") is working. Restarting stops the current task and resumes the conversation.")
+            Text(restartMessage)
         }
         .confirmationDialog(
             "Delete “\(store.session(store.confirmDeleteId)?.name ?? "")”?",
@@ -81,12 +81,31 @@ struct ContentView: View {
         }
     }
 
+    private var restartMessage: String {
+        let s = store.session(store.confirmRestartId)
+        if s?.status == .running {
+            return "A command is running. Restarting stops it and starts a fresh \(LaunchCommand.shellName())."
+        }
+        let name = (s?.currentProvider ?? .claude).descriptor.displayName
+        if s?.isTerminal == true {
+            return "\(name) is working. Restarting stops it and starts a fresh \(LaunchCommand.shellName())."
+        }
+        return "\(name) is working. Restarting stops the current task and resumes the conversation."
+    }
+
     /// S-8: the confirmation says when a running CLI process will be stopped.
     private var deleteMessage: String {
-        let d = (store.session(store.confirmDeleteId)?.provider ?? .claude).descriptor
+        let s = store.session(store.confirmDeleteId)
+        if s?.isTerminal == true {
+            var base = "The session is removed from Bubblegum."
+            if let agent = s?.lastAgent { base += " \(agent.descriptor.displayName)’s transcript on disk is not touched." }
+            guard let id = store.confirmDeleteId, store.terminals.isRunning(id) else { return base }
+            return "Its \(LaunchCommand.shellName()) process and anything running in it will be stopped. " + base
+        }
+        let d = (s?.provider ?? .claude).descriptor
         let base = "The session is removed from Bubblegum. \(d.displayName)’s transcript on disk is not touched."
         guard let id = store.confirmDeleteId, store.terminals.isRunning(id) else { return base }
-        let working = store.session(id)?.status == .working
+        let working = s?.status == .working
         return (working ? "\(d.displayName) is working. " : "") + "Its \(d.executable) process will be stopped. " + base
     }
 
@@ -201,8 +220,12 @@ struct StatusDot: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        // BUB-19: a shell at its prompt is a hollow ring; every other status is a filled dot.
         Circle()
-            .fill(theme.statusC(status))
+            .fill(status == .shell ? Color.clear : theme.statusC(status))
+            .overlay {
+                if status == .shell { Circle().strokeBorder(theme.statusC(status), lineWidth: 1.5) }
+            }
             .frame(width: size, height: size)
             .help(status.label)
             .accessibilityLabel("Status: \(status.label)")

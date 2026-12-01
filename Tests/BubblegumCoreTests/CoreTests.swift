@@ -247,7 +247,7 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
     @Test func launchScriptQuotes() {
         let s = LaunchCommand.script(directory: "/tmp/it's here", resumeId: "abc")
         #expect(s.hasPrefix("cd '/tmp/it'\\''s here' && "))
-        #expect(s.contains("exec claude --resume 'abc'"))
+        #expect(s.contains("; claude --resume 'abc'; "))
         #expect(!LaunchCommand.script(directory: "/x", resumeId: nil).contains("--resume"))
     }
 

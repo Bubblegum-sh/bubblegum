@@ -2,6 +2,7 @@ import SwiftUI
 import BubblegumCore
 
 /// S-1: the New session sheet (⌘T / "+"): Open project…, Quick session, Recent projects.
+/// With Terminal picked (⇧⌘T, BUB-19) it is the New terminal sheet: the same choices start a shell.
 struct NewSessionView: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var settings: AppSettings
@@ -21,7 +22,7 @@ struct NewSessionView: View {
                 HStack {
                     title
                     Spacer()
-                    Text("⌘T").font(.system(size: 11)).foregroundStyle(theme.text3)
+                    Text(isTerminal ? "⇧⌘T" : "⌘T").font(.system(size: 11)).foregroundStyle(theme.text3)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 16)
@@ -32,7 +33,7 @@ struct NewSessionView: View {
                         icon: "folder",
                         iconTint: theme.accentC,
                         title: "Open project…",
-                        detail: "Choose a folder to work in",
+                        detail: isTerminal ? "Open a \(shellName) prompt in a folder" : "Choose a folder to work in",
                         hint: "⌘O",
                         shortcut: "⌘O",
                         monoHint: false
@@ -40,7 +41,7 @@ struct NewSessionView: View {
                     OptionCard(
                         icon: "bolt",
                         iconTint: theme.text2,
-                        title: "Quick session",
+                        title: isTerminal ? "Quick terminal" : "Quick session",
                         detail: "No project — starts in \(quickFolderPhrase)",
                         hint: "\(Session.abbreviate(settings.quickSessionFolder)) · ⌘N",
                         shortcut: "⌘N",
@@ -87,7 +88,7 @@ struct NewSessionView: View {
             .shadow(color: .black.opacity(0.5), radius: 25, y: 20)
             .padding(.top, 110)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(group.map { "New session in \($0.name) group" } ?? "New session")
+            .accessibilityLabel(group.map { "New \(noun) in \($0.name) group" } ?? "New \(noun)")
             .accessibilityAddTraits(.isModal)
         }
         .onAppear { DispatchQueue.main.async { filterFocused = true } }
@@ -96,20 +97,27 @@ struct NewSessionView: View {
     }
 
     private var group: SessionGroup? { store.group(store.newSessionGroupId) }
+    private var isTerminal: Bool { store.newSessionIsTerminal }
+    private var noun: String { isTerminal ? "terminal" : "session" }
+    private var shellName: String { LaunchCommand.shellName() }
 
     // MARK: Provider (BUB-10)
 
-    /// Ready providers only; hidden when just one is Ready. No keyboard shortcuts.
+    /// Ready agents, then Terminal (always available, BUB-19).
     @ViewBuilder
     private var providerPicker: some View {
         let ready = providers.ready
-        if ready.count > 1 {
+        Group {
             HStack(spacing: 12) {
-                GroupLabel(text: "Provider")
+                GroupLabel(text: "Run")
                 HStack(spacing: 2) {
                     ForEach(ready, id: \.self) { id in
                         providerOption(id)
                     }
+                    if !ready.isEmpty {
+                        Rectangle().fill(theme.borderC).frame(width: 1).padding(.vertical, 5).padding(.horizontal, 4)
+                    }
+                    terminalOption
                 }
                 .padding(2)
                 .background(RoundedRectangle(cornerRadius: 8).fill(theme.sidebarC))
@@ -122,19 +130,53 @@ struct NewSessionView: View {
                     .foregroundStyle(theme.accentTextC)
                     .help("Settings › Providers")
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18)
-            .padding(.bottom, notReadyNote == nil ? 14 : 6)
+            .padding(.bottom, 6)
         }
-        if let note = notReadyNote {
-            Text(note)
-                .font(.system(size: 11))
-                .foregroundStyle(theme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, ready.count > 1 ? 88 : 18)
-                .padding(.trailing, 18)
-                .padding(.bottom, 12)
+        Text(pickerHint)
+            .font(.system(size: 11))
+            .foregroundStyle(theme.text3)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 60)
+            .padding(.trailing, 18)
+            .padding(.bottom, 12)
+    }
+
+    /// What the picked option starts, then any provider that isn't ready.
+    private var pickerHint: String {
+        let what = isTerminal
+            ? "A plain \(shellName) prompt with your ~/.\(shellName)rc. Type claude, codex or gemini in it any time: the session becomes that agent until you exit."
+            : "Starts \(store.newSessionProvider.descriptor.fullName) straight away. Exiting it ends the session."
+        return notReadyNote.map { what + "\n" + $0 } ?? what
+    }
+
+    private var terminalOption: some View {
+        let on = isTerminal
+        return Button { store.newSessionProvider = .terminal } label: {
+            HStack(spacing: 8) {
+                Text(">_")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(theme.text2)
+                    .accessibilityHidden(true)
+                Text("Terminal")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(on ? theme.text1 : theme.text2)
+                Spacer(minLength: 0)
+                Text("⇧⌘T").font(.system(size: 10)).foregroundStyle(theme.text3)
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? theme.selectedRowC : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1).opacity(on ? 1 : 0))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .help("A plain \(shellName) prompt, no agent (⇧⌘T)")
+        .accessibilityLabel("Terminal")
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
     private func providerOption(_ id: ProviderID) -> some View {
@@ -176,7 +218,7 @@ struct NewSessionView: View {
     private var title: some View {
         if let g = group {
             HStack(spacing: 7) {
-                Text("New session in")
+                Text("New \(noun) in")
                 HStack(spacing: 6) {
                     GroupSwatch(color: g.color)
                     Text(g.name).foregroundStyle(theme.groupC(g.color)).lineLimit(1)
@@ -190,10 +232,10 @@ struct NewSessionView: View {
             }
             .font(.system(size: 15, weight: .semibold))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("New session in \(g.name) group")
+            .accessibilityLabel("New \(noun) in \(g.name) group")
             .accessibilityAddTraits(.isHeader)
         } else {
-            Text("New session")
+            Text("New \(noun)")
                 .font(.system(size: 15, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
         }

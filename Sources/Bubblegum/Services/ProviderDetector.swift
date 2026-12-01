@@ -32,7 +32,7 @@ final class ProviderDetector: ObservableObject {
                 guard kv.count == 2, let id = ProviderID(rawValue: kv[0]), let st = ProviderState(rawValue: kv[1]) else { return nil }
                 return (id, st)
             }, uniquingKeysWith: { $1 })
-            statuses = ProviderID.allCases.map { id in
+            statuses = ProviderID.agents.map { id in
                 let st = states[id] ?? .notInstalled
                 return st == .notInstalled ? ProviderStatus(id: id, state: st)
                     : ProviderStatus(id: id, path: "/opt/homebrew/bin/\(id.descriptor.executable)", version: "1.2.3", state: st)
@@ -47,14 +47,14 @@ final class ProviderDetector: ObservableObject {
         let previous = statuses
         Task.detached(priority: .utility) {
             let results = await withTaskGroup(of: (ProviderID, ProviderDetection.Result?).self) { group in
-                for id in ProviderID.allCases {
+                for id in ProviderID.agents {
                     group.addTask { (id, Self.run(ProviderDetection.script(for: id))) }
                 }
                 var out: [ProviderID: ProviderDetection.Result?] = [:]
                 for await (id, r) in group { out[id] = r }
                 return out
             }
-            let statuses = ProviderID.allCases.map { id -> ProviderStatus in
+            let statuses = ProviderID.agents.map { id -> ProviderStatus in
                 if let r = results[id] ?? nil { return r.status(for: id) }
                 // Timed out or the shell failed: keep what we knew. Never block Claude over it.
                 if let old = previous?.first(where: { $0.id == id }) { return old }

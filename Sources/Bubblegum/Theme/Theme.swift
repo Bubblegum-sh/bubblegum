@@ -41,9 +41,10 @@ struct Theme: Equatable {
 
     func statusColor(_ s: SessionStatus) -> NSColor {
         switch s {
-        case .working: return statusWorking
+        case .working, .running: return statusWorking
         case .waiting: return accent
         case .idle: return statusIdle
+        case .shell: return textSecondary
         case .paused, .starting, .ended: return textTertiary
         }
     }

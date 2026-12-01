@@ -14,6 +14,8 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Session…") { store.showNewSessionSheet() }
                 .keyboardShortcut("t", modifiers: .command)
+            Button("New Terminal…") { store.showNewSessionSheet(terminal: true) }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("Open Project…") { store.openProjectWithPicker() }
                 .keyboardShortcut("o", modifiers: .command)
             Button("Quick Session") { store.startQuickSession() }

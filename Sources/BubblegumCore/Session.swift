@@ -14,6 +14,10 @@ public enum SessionStatus: String, Equatable, Sendable, CaseIterable {
     case idle
     /// The claude process exited while the app was running.
     case ended
+    /// BUB-19: a terminal session's shell is at its prompt.
+    case shell
+    /// BUB-19: a terminal session's shell is running a command (not an agent).
+    case running
 
     public var label: String {
         switch self {
@@ -23,13 +27,15 @@ public enum SessionStatus: String, Equatable, Sendable, CaseIterable {
         case .waiting: return "Needs you"
         case .idle: return "Your turn"
         case .ended: return "Ended"
+        case .shell: return "Shell"
+        case .running: return "Running"
         }
     }
 
     /// Whether a terminal process is expected to be alive in this status.
     public var isRunning: Bool {
         switch self {
-        case .starting, .working, .waiting, .idle: return true
+        case .starting, .working, .waiting, .idle, .shell, .running: return true
         case .paused, .ended: return false
         }
     }
@@ -53,6 +59,9 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var unread: Bool
     /// Model and effort from the last answer (persisted so it shows after relaunch).
     public var modelInfo: ModelInfo?
+    /// BUB-19: the agent last started inside a terminal session. Its conversation is the one
+    /// `providerSessionId` and `modelInfo` describe (export, Session Info). nil until one has run.
+    public var lastAgent: ProviderID?
     /// The session's group; nil means Ungrouped.
     public var groupId: UUID?
     /// Position inside its group (manual order). Ties keep the order of the sessions array.
@@ -64,10 +73,18 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var status: SessionStatus = .paused
     /// Set when the launch failed because the provider's command is not on PATH.
     public var commandNotFound: Bool = false
+    /// BUB-19 (terminal sessions): the agent running in the shell right now.
+    public var activeAgent: ProviderID?
+    /// BUB-19: the agent that just exited back to the shell ("Claude exited · ~/code").
+    public var exitedAgent: ProviderID?
+    /// BUB-19: the command the shell is running ("swift test"), while `status` is `.running`.
+    public var foregroundCommand: String?
+    /// How the process ended, while `status` is `.ended`.
+    public var exitCode: Int32?
 
     enum CodingKeys: String, CodingKey {
         // Files written before pinning was removed may still contain "isPinned"; it is ignored.
-        case id, name, directory, isArchived, createdAt, lastActivity, unread, modelInfo, groupId, order, provider, launchedAt
+        case id, name, directory, isArchived, createdAt, lastActivity, unread, modelInfo, groupId, order, provider, launchedAt, lastAgent
         case providerSessionId = "claudeSessionId"
     }
 
@@ -89,6 +106,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         modelInfo = try? c.decodeIfPresent(ModelInfo.self, forKey: .modelInfo)
         groupId = try? c.decodeIfPresent(UUID.self, forKey: .groupId)
         order = (try? c.decodeIfPresent(Int.self, forKey: .order)) ?? 0
+        lastAgent = (try? c.decodeIfPresent(ProviderID.self, forKey: .lastAgent)).flatMap { $0.isAgent ? $0 : nil }
     }
 
     public init(
@@ -130,9 +148,77 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         return path
     }
 
+    // MARK: Terminal sessions (BUB-19)
+
+    public var isTerminal: Bool { provider == .terminal }
+
+    /// What runs in the session now: its agent, or in a terminal session the agent started in
+    /// it, else `.terminal`. Row prefix, footer ring, header chip, alerts.
+    public var currentProvider: ProviderID { isTerminal ? (activeAgent ?? .terminal) : provider }
+
+    /// The agent whose conversation the session holds (export, Session Info): the session's
+    /// provider, or the last agent run in a terminal session (nil before any has run).
+    public var conversationProvider: ProviderID? { isTerminal ? lastAgent : provider }
+
+    /// A terminal session's shell started an agent. A different agent than last time starts
+    /// over: its model and conversation id are not the previous one's.
+    public mutating func agentStarted(_ agent: ProviderID) {
+        guard isTerminal, agent.isAgent, activeAgent != agent else { return }
+        if lastAgent != agent {
+            modelInfo = nil
+            providerSessionId = nil
+        }
+        activeAgent = agent
+        lastAgent = agent
+        exitedAgent = nil
+        foregroundCommand = nil
+        terminalTitle = nil
+        lastMessage = nil
+        status = .starting
+    }
+
+    /// The agent in a terminal session exited: back to the shell's prompt.
+    public mutating func agentExited() {
+        guard isTerminal, let agent = activeAgent else { return }
+        activeAgent = nil
+        exitedAgent = agent
+        foregroundCommand = nil
+        terminalTitle = nil
+        lastMessage = nil
+        status = .shell
+    }
+
+    /// An agent session's CLI exited and its shell took over (BUB-19): from now on it is a terminal
+    /// session whose last agent was that CLI (export and Session Info keep its conversation).
+    public mutating func agentSessionBecameTerminal() {
+        guard !isTerminal else { return }
+        lastAgent = provider
+        exitedAgent = provider
+        provider = .terminal
+        activeAgent = nil
+        foregroundCommand = nil
+        terminalTitle = nil
+        lastMessage = nil
+        commandNotFound = false
+        status = .shell
+    }
+
+    /// A terminal session's subtitle while no agent runs in it.
+    private var shellSubtitle: String {
+        switch status {
+        case .ended: return "Shell exited"
+        case .paused: return "Paused · " + displayPath
+        case .running: return foregroundCommand ?? "Running · " + displayPath
+        default:
+            if let a = exitedAgent { return "\(a.descriptor.displayName) exited · " + displayPath }
+            return displayPath
+        }
+    }
+
     /// Row subtitle: the status message when Claude needs the user, otherwise the
     /// terminal title Claude sets, otherwise a status-based fallback.
     public var subtitle: String {
+        if isTerminal && activeAgent == nil { return shellSubtitle }
         if status == .waiting, let m = lastMessage, !m.isEmpty { return m }
         if status == .ended { return commandNotFound ? "\(provider.descriptor.executable) not found" : "Session ended" }
         if status.isRunning, let t = Self.cleanTitle(terminalTitle), !t.isEmpty { return t }
@@ -143,6 +229,8 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         case .waiting: return "Needs your answer"
         case .idle: return "Your turn · " + displayPath
         case .ended: return "Session ended"
+        case .shell: return displayPath
+        case .running: return "Running · " + displayPath
         }
     }
 
@@ -177,6 +265,8 @@ public enum SessionNaming {
     }
 
     public static let quickSessionName = "Quick session"
+    /// BUB-19: a Quick session started as a terminal.
+    public static let quickTerminalName = "Quick terminal"
 
     /// Validates a rename. Returns the trimmed name, or nil when it must be rejected.
     public static func validatedRename(_ input: String) -> String? {
