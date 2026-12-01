@@ -31,9 +31,9 @@ struct SignInWarningDot: View {
     }
 }
 
-/// Sidebar footer (bottom left): one tag per installed provider, a pink ring on the selected
-/// session's provider, its name (and "· default"), then Settings. Clicking the tags opens
-/// Settings › Providers.
+/// Sidebar footer (bottom left): `sh` (always, BUB-19), one tag per installed provider, a pink ring
+/// on what the selected session runs now, its name (and "· default"), then Settings. Clicking the
+/// tags opens Settings › Providers.
 struct ProviderFooter: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var providers: ProviderDetector
@@ -41,8 +41,8 @@ struct ProviderFooter: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let installed = installedStatuses
-        let active = store.selected?.provider ?? store.effectiveDefaultProvider
+        let installed = [Self.terminalStatus] + installedStatuses
+        let active = store.selected?.currentProvider ?? store.effectiveDefaultProvider
         let isDefault = active == store.effectiveDefaultProvider
         HStack(spacing: 6) {
             Button { openSettings() } label: {
@@ -50,7 +50,7 @@ struct ProviderFooter: View {
                     ForEach(installed) { status in
                         mark(status, isActive: status.id == active, isDefault: status.id == store.effectiveDefaultProvider)
                     }
-                    Text(active.descriptor.displayName + (isDefault ? " · default" : ""))
+                    Text(footerText(active: active, isDefault: isDefault))
                         .font(.system(size: 12))
                         .foregroundStyle(theme.text2)
                         .lineLimit(1)
@@ -69,17 +69,29 @@ struct ProviderFooter: View {
         }
     }
 
-    /// Installed providers; before the first detection, the selected session's provider alone.
+    /// The shell is always there.
+    private static let terminalStatus = ProviderStatus(id: .terminal, state: .ready)
+
+    /// "Terminal", "Claude · in terminal" (BUB-19), "Claude · default".
+    private func footerText(active: ProviderID, isDefault: Bool) -> String {
+        if active == .terminal { return active.descriptor.displayName }
+        if store.selected?.isTerminal == true { return active.descriptor.displayName + " · in terminal" }
+        return active.descriptor.displayName + (isDefault ? " · default" : "")
+    }
+
+    /// Installed agents; before the first detection, the selected session's agent alone.
     private var installedStatuses: [ProviderStatus] {
         guard let statuses = providers.statuses else {
-            return [ProviderStatus(id: store.selected?.provider ?? store.effectiveDefaultProvider, state: .ready)]
+            let agent = store.selected?.conversationProvider ?? store.effectiveDefaultProvider
+            return [ProviderStatus(id: agent, state: .ready)]
         }
         return statuses.filter(\.isInstalled)
     }
 
     private func mark(_ status: ProviderStatus, isActive: Bool, isDefault: Bool) -> some View {
         let warn = status.state == .notSignedIn
-        return ProviderTagText(provider: status.id, size: 12, color: warn ? theme.text3 : theme.text1)
+        let color = warn ? theme.text3 : (status.id == .terminal ? theme.text2 : theme.text1)
+        return ProviderTagText(provider: status.id, size: 12, color: color)
             .frame(minWidth: 30, minHeight: 26)
             .padding(.horizontal, 2)
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1.5).opacity(isActive ? 1 : 0))
@@ -98,7 +110,7 @@ struct ProviderFooter: View {
 
     private func accessibilityText(_ installed: [ProviderStatus], active: ProviderID, isDefault: Bool) -> String {
         let list = installed.map { "\($0.id.descriptor.displayName) \(ProviderStatusText.short($0))" }.joined(separator: ", ")
-        return "Providers: \(list). This session: \(active.descriptor.displayName)\(isDefault ? ", default" : "")"
+        return "Providers: \(list). This session: \(footerText(active: active, isDefault: isDefault))"
     }
 }
 
@@ -114,6 +126,7 @@ enum ProviderStatusText {
     }
 
     static func short(_ s: ProviderStatus) -> String {
+        if s.id == .terminal { return "Always available" }
         switch s.state {
         case .ready: return "Ready"
         case .notSignedIn: return "Not signed in"

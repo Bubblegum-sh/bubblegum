@@ -69,6 +69,8 @@ public struct AppPaths: Sendable {
         case .claude: return claudeSettings
         case .codex: return codexHooks
         case .gemini: return geminiSettings
+        // Never written: a terminal session has no hooks of its own (see `HookInstaller.events`).
+        case .terminal: return supportDirectory.appendingPathComponent("terminal-hooks.json")
         }
     }
 }
@@ -97,12 +99,14 @@ public struct HookInstaller: Sendable {
     /// Claude Code's events.
     public static let events = events(for: .claude)
 
-    /// The events each provider reports start, working, needs-you and done through.
+    /// The events each provider reports start, working, needs-you and done through. Claude's
+    /// `SessionEnd` tells a terminal session (BUB-19) that the agent started in it has exited.
     public static func events(for provider: ProviderID) -> [String] {
         switch provider {
-        case .claude: return ["SessionStart", "UserPromptSubmit", "Notification", "Stop"]
+        case .claude: return ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"]
         case .codex: return ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop"]
         case .gemini: return ["SessionStart", "BeforeAgent", "Notification", "AfterAgent"]
+        case .terminal: return []
         }
     }
 
@@ -153,7 +157,7 @@ public struct HookInstaller: Sendable {
 
     // MARK: Status
 
-    /// Installed = script exists and is executable AND all four events contain our entry.
+    /// Installed = script exists and is executable AND every event contains our entry.
     public func isInstalled() -> Bool {
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: paths.hookScript.path),

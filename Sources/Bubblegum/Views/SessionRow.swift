@@ -138,9 +138,12 @@ struct SessionRow: View {
         .contentShape(Rectangle())
     }
 
+    /// A terminal session always starts with what runs in it: "Terminal", or the agent (BUB-19).
+    private var showsPrefix: Bool { showsProvider || session.isTerminal }
+
     private var subtitle: Text {
-        guard showsProvider else { return Text(session.subtitle) }
-        return Text(session.provider.descriptor.displayName).fontWeight(.semibold).foregroundColor(theme.text1)
+        guard showsPrefix else { return Text(session.subtitle) }
+        return Text(session.currentProvider.descriptor.displayName).fontWeight(.semibold).foregroundColor(theme.text1)
             + Text(" · " + session.subtitle)
     }
 
@@ -181,7 +184,7 @@ struct SessionRow: View {
 
     private var accessibilityText: String {
         var parts = [session.name, session.status.label, session.subtitle]
-        if showsProvider { parts.insert(session.provider.descriptor.displayName, at: 1) }
+        if showsPrefix { parts.insert(session.currentProvider.descriptor.displayName, at: 1) }
         if let g = groupTag { parts.append(GroupNaming.title(g.name)) }
         if session.unread { parts.append("unread") }
         return parts.joined(separator: ", ")

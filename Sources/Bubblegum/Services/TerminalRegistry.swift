@@ -108,7 +108,13 @@ final class TerminalRegistry {
         return !c.exited
     }
 
-    /// Starts a fresh process for the session's provider CLI, replacing any previous terminal.
+    /// BUB-19: whether the shell is at its prompt or running something. nil when not running.
+    func foreground(_ id: UUID) -> ForegroundProcess.State? {
+        guard let c = controllers[id], !c.exited, let p = c.view.process else { return nil }
+        return ForegroundProcess.state(ptyFD: p.childfd, shellPid: p.shellPid)
+    }
+
+    /// Starts a fresh process for the session's provider CLI (or shell), replacing any previous terminal.
     func start(_ session: Session, mode: LaunchMode) {
         remove(session.id)
         let c = TerminalController(sessionId: session.id)

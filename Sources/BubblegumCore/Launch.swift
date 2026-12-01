@@ -72,9 +72,12 @@ public enum LaunchCommand {
         return .new(sessionId: newSessionId)
     }
 
-    /// Arguments for `$SHELL`: login + interactive, so ~/.zprofile and ~/.zshrc apply.
+    /// Arguments for `$SHELL`: login + interactive, so ~/.zprofile and ~/.zshrc apply. A terminal
+    /// session (BUB-19) is that shell itself, left at its prompt: no `-c`, no `exec`; the process
+    /// starts in the session's folder.
     public static func arguments(provider: ProviderID, directory: String, mode: LaunchMode) -> [String] {
-        ["-l", "-i", "-c", script(provider: provider, directory: directory, mode: mode)]
+        guard provider.isAgent else { return ["-l", "-i"] }
+        return ["-l", "-i", "-c", script(provider: provider, directory: directory, mode: mode)]
     }
 
     /// The user's shell, falling back to zsh.
@@ -85,6 +88,12 @@ public enum LaunchCommand {
             if !s.isEmpty { return s }
         }
         return "/bin/zsh"
+    }
+
+    /// "zsh", "bash", "fish": the header chip and hints of a terminal session.
+    public static func shellName(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
+        let name = URL(fileURLWithPath: shell(environment: environment)).lastPathComponent
+        return name.isEmpty ? "zsh" : name
     }
 
     /// Variables a running Claude Code (or Codex / Gemini CLI) sets for its own child processes.

@@ -254,7 +254,7 @@ private struct ProvidersSection: View {
 
     /// Every provider, in registry order; placeholders until the first detection finishes.
     private var rows: [ProviderStatus] {
-        ProviderID.allCases.map { id in providers.status(id) ?? ProviderStatus(id: id, state: .notInstalled) }
+        ProviderID.agents.map { id in providers.status(id) ?? ProviderStatus(id: id, state: .notInstalled) }
     }
 
     private func checkedText(now: Date) -> String {

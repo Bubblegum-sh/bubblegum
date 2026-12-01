@@ -1,8 +1,17 @@
 import Foundation
 
-/// The coding-agent CLI a session runs (BUB-10). Persisted with each session; never changes for it.
+/// What a session runs (BUB-10): a coding-agent CLI, or a plain shell (BUB-19). Persisted with each
+/// session; never changes for it.
 public enum ProviderID: String, Codable, CaseIterable, Sendable, Identifiable {
     case claude, codex, gemini
+    /// BUB-19: the user's shell in a folder, no agent. Never detected, has no hooks of its own;
+    /// an agent started inside it reports through that agent's hooks.
+    case terminal
+
+    /// The coding agents, in registry order: detection, hooks, Settings and the footer use these.
+    public static let agents: [ProviderID] = [.claude, .codex, .gemini]
+
+    public var isAgent: Bool { self != .terminal }
 
     public var id: String { rawValue }
     public var descriptor: ProviderDescriptor { ProviderRegistry.descriptor(self) }
@@ -12,13 +21,13 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable, Identifiable {
 /// plus its launch arguments in `LaunchCommand` and its hook events in `HookTarget`.
 public struct ProviderDescriptor: Equatable, Sendable {
     public let id: ProviderID
-    /// "Claude", "Codex", "Gemini": session row prefix, footer text, Session Info.
+    /// "Claude", "Codex", "Gemini", "Terminal": session row prefix, footer text, Session Info.
     public let displayName: String
     /// "Claude Code", "Codex CLI", "Gemini CLI": install guide link, alerts.
     public let fullName: String
     /// Command looked up in the user's zsh environment.
     public let executable: String
-    /// Mono text tag: "cl", "cx", "gm".
+    /// Mono text tag: "cl", "cx", "gm", "sh".
     public let shortTag: String
     public let installDocsURL: URL
     /// Shown and copied when the provider is installed but not signed in.
@@ -26,7 +35,8 @@ public struct ProviderDescriptor: Equatable, Sendable {
 }
 
 public enum ProviderRegistry {
-    public static let all: [ProviderDescriptor] = ProviderID.allCases.map(descriptor)
+    /// The agents' descriptors (Terminal is not a detectable provider).
+    public static let all: [ProviderDescriptor] = ProviderID.agents.map(descriptor)
 
     public static func descriptor(_ id: ProviderID) -> ProviderDescriptor {
         switch id {
@@ -42,6 +52,11 @@ public enum ProviderRegistry {
             return ProviderDescriptor(id: id, displayName: "Gemini", fullName: "Gemini CLI", executable: "gemini", shortTag: "gm",
                                       installDocsURL: URL(string: "https://www.geminicli.com/docs/get-started/installation")!,
                                       signInCommand: "gemini")
+        case .terminal:
+            // `executable` is never looked up: the session runs the user's login shell.
+            return ProviderDescriptor(id: id, displayName: "Terminal", fullName: "Terminal", executable: "sh", shortTag: "sh",
+                                      installDocsURL: URL(string: "https://support.apple.com/guide/terminal/welcome/mac")!,
+                                      signInCommand: "")
         }
     }
 }
@@ -75,7 +90,7 @@ public struct ProviderStatus: Equatable, Sendable, Identifiable {
 public enum ProviderRules {
     /// Ready providers, in registry order.
     public static func ready(_ statuses: [ProviderStatus]) -> [ProviderID] {
-        ProviderID.allCases.filter { id in statuses.contains { $0.id == id && $0.isReady } }
+        ProviderID.agents.filter { id in statuses.contains { $0.id == id && $0.isReady } }
     }
 
     /// The provider new sessions use. The stored default while it is Ready; otherwise the first

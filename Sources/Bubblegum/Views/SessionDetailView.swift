@@ -105,7 +105,14 @@ struct SessionDetailView: View {
                 .layoutPriority(1)
                 WindowDragArea().frame(maxWidth: .infinity)
                 BranchPill(git: store.git, isOpen: $branchOpen)
-                if let info = s.modelInfo {
+                if s.isTerminal {
+                    // BUB-19: what runs now: the shell, or the agent started in it.
+                    if let agent = s.activeAgent {
+                        AgentChip(agent: agent, info: s.modelInfo)
+                    } else {
+                        ShellChip()
+                    }
+                } else if let info = s.modelInfo {
                     ModelPill(info: info)
                 }
             } else {
@@ -118,6 +125,13 @@ struct SessionDetailView: View {
 
     private func pathLine(_ s: Session) -> String {
         var line = s.displayPath
+        if s.isTerminal {
+            // "~/code/bubblegum · zsh · swift test", "~/code/bubblegum · claude".
+            if let agent = s.activeAgent { return line + " · " + agent.descriptor.executable }
+            line += " · " + LaunchCommand.shellName()
+            if s.status == .running, let command = s.foregroundCommand { line += " · " + command }
+            return line
+        }
         if let id = s.providerSessionId {
             let resume = s.provider == .codex ? " resume " : " --resume "
             line += " · \(s.provider.descriptor.executable)\(resume)\(id.prefix(4))…"
@@ -178,6 +192,68 @@ struct ModelPill: View {
     }
 }
 
+/// BUB-19: a terminal session at its shell: `>_ zsh`.
+struct ShellChip: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shell = LaunchCommand.shellName()
+        HStack(spacing: 7) {
+            Text(">_")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+            Text(shell)
+                .font(.system(size: 11))
+        }
+        .foregroundStyle(theme.text2)
+        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .overlay(Capsule().stroke(theme.borderC, lineWidth: 1))
+        .fixedSize()
+        .help("Plain \(shell), no agent")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Shell: \(shell)")
+    }
+}
+
+/// BUB-19: an agent running in a terminal session: `cl Opus 5.5 · High effort`, pink border.
+/// Before its first answer only the agent's name is known.
+struct AgentChip: View {
+    let agent: ProviderID
+    let info: ModelInfo?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ProviderTagText(provider: agent)
+            Text(info?.displayModel ?? agent.descriptor.displayName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.text1)
+                .lineLimit(1)
+            if let label = info?.effortLabel {
+                Rectangle().fill(theme.borderC).frame(width: 1, height: 12)
+                Text(label + " effort")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .overlay(Capsule().stroke(theme.accentC, lineWidth: 1))
+        .fixedSize()
+        .help(info == nil ? "\(agent.descriptor.fullName) is running in this terminal" : "Model and effort for this session")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        var t = "\(agent.descriptor.fullName) running"
+        if let info { t += ", model \(info.displayModel)" }
+        if let label = info?.effortLabel { t += ", \(label.lowercased()) effort" }
+        return t
+    }
+}
+
 /// Five rising bars; the first `level` are filled in accent.
 struct EffortBars: View {
     let level: Int
@@ -218,6 +294,32 @@ struct EndedBar: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if session.isTerminal { shellEnded } else { agentEnded }
+    }
+
+    /// BUB-19: the shell itself exited (`exit`, ⌃D). One action only.
+    private var shellEnded: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "stop.circle")
+                .foregroundStyle(theme.text3)
+            Text(shellEndedText)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.text2)
+                .lineLimit(2)
+            Spacer()
+            Button("Start again") { store.startFresh(session.id) }
+                .keyboardShortcut(.defaultAction)
+                .help("Start a fresh \(LaunchCommand.shellName()) in \(session.displayPath)")
+        }
+        .modifier(EndedBarChrome())
+    }
+
+    private var shellEndedText: String {
+        let code = session.exitCode.map { " (code \($0))" } ?? ""
+        return "Shell exited\(code). Scrollback stays until you start again."
+    }
+
+    private var agentEnded: some View {
         HStack(spacing: 10) {
             Image(systemName: session.commandNotFound ? "exclamationmark.triangle.fill" : "stop.circle")
                 .foregroundStyle(session.commandNotFound ? theme.statusC(.working) : theme.text3)
@@ -235,12 +337,21 @@ struct EndedBar: View {
                 .help(session.providerSessionId == nil && session.launchedAt == nil
                       ? "Start \(session.provider.descriptor.displayName) again" : "Resume the previous conversation")
         }
-        .padding(.horizontal, 14)
-        .frame(height: 48)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.elevatedC))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderC))
-        .padding(.horizontal, 22)
-        .padding(.bottom, 10)
+        .modifier(EndedBarChrome())
+    }
+}
+
+private struct EndedBarChrome: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 8).fill(theme.elevatedC))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderC))
+            .padding(.horizontal, 22)
+            .padding(.bottom, 10)
     }
 }
 

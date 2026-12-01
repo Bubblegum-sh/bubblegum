@@ -9,6 +9,9 @@ public struct HookEvent: Equatable, Sendable {
         case userPromptSubmit = "UserPromptSubmit"
         case notification = "Notification"
         case stop = "Stop"
+        /// Claude Code's `SessionEnd`: the CLI is exiting (BUB-19: a terminal session goes back
+        /// to its shell).
+        case sessionEnd = "SessionEnd"
 
         /// Claude Code's names, plus Codex (`PermissionRequest`) and Gemini CLI (`BeforeAgent`,
         /// `AfterAgent`) equivalents.
@@ -18,6 +21,7 @@ public struct HookEvent: Equatable, Sendable {
             case "UserPromptSubmit", "BeforeAgent": self = .userPromptSubmit
             case "Notification", "PermissionRequest": self = .notification
             case "Stop", "AfterAgent": self = .stop
+            case "SessionEnd": self = .sessionEnd
             default: return nil
             }
         }
@@ -34,8 +38,11 @@ public struct HookEvent: Equatable, Sendable {
     public var payloadModel: String?
     /// Filled in off the main thread from the transcript's tail (see `HookEventWatcher`).
     public var modelInfo: ModelInfo?
+    /// Which agent sent the event, when the payload tells (BUB-19: terminal sessions). The app
+    /// may fill it in from the terminal's foreground process.
+    public var agent: ProviderID?
 
-    public init(appSessionId: UUID, kind: Kind?, rawEventName: String? = nil, providerSessionId: String? = nil, cwd: String? = nil, message: String? = nil, transcriptPath: String? = nil, payloadModel: String? = nil, modelInfo: ModelInfo? = nil) {
+    public init(appSessionId: UUID, kind: Kind?, rawEventName: String? = nil, providerSessionId: String? = nil, cwd: String? = nil, message: String? = nil, transcriptPath: String? = nil, payloadModel: String? = nil, modelInfo: ModelInfo? = nil, agent: ProviderID? = nil) {
         self.appSessionId = appSessionId
         self.kind = kind
         self.rawEventName = rawEventName ?? kind?.rawValue
@@ -45,6 +52,22 @@ public struct HookEvent: Equatable, Sendable {
         self.transcriptPath = transcriptPath
         self.payloadModel = payloadModel
         self.modelInfo = modelInfo
+        self.agent = agent ?? Self.agentHint(eventName: self.rawEventName, transcriptPath: transcriptPath)
+    }
+
+    /// Event names only one agent uses, else the folder its transcript is in.
+    static func agentHint(eventName: String?, transcriptPath: String?) -> ProviderID? {
+        switch eventName {
+        case "BeforeAgent", "AfterAgent": return .gemini
+        case "PermissionRequest": return .codex
+        case "SessionEnd": return .claude
+        default: break
+        }
+        guard let path = transcriptPath else { return nil }
+        if path.contains("/.claude/") { return .claude }
+        if path.contains("/.codex/") { return .codex }
+        if path.contains("/.gemini/") { return .gemini }
+        return nil
     }
 
     /// Parses an event file. Returns nil for malformed files or a missing/invalid `tf` id.
@@ -101,6 +124,15 @@ public enum SessionReducer {
     /// - Returns: the alert to post, if any (N-3, N-7).
     @discardableResult
     public static func apply(_ event: HookEvent, to s: inout Session, isFocused: Bool, now: Date = Date()) -> SessionAlert? {
+        if s.isTerminal {
+            // BUB-19: the event comes from an agent the user started in the shell.
+            if event.kind == .sessionEnd {
+                s.agentExited()
+                s.lastActivity = now
+                return nil
+            }
+            s.agentStarted(event.agent ?? s.activeAgent ?? .claude)
+        }
         if let sid = event.providerSessionId { s.providerSessionId = sid }
         if let current = event.payloadModel {
             // The payload names the model now in use; effort is only known from an answer with that model.
@@ -113,6 +145,10 @@ public enum SessionReducer {
         guard let kind = event.kind else { return nil }
 
         switch kind {
+        case .sessionEnd:
+            // An agent session ends with its process (`processExited`), not here.
+            return nil
+
         case .sessionStart:
             // No status change, except that "Starting…" means "no hook event yet":
             // once Claude reports in, it is waiting for the user's first prompt.
@@ -125,7 +161,7 @@ public enum SessionReducer {
             return nil
 
         case .notification:
-            let message = event.message ?? "\(s.provider.descriptor.displayName) needs your attention"
+            let message = event.message ?? "\(s.currentProvider.descriptor.displayName) needs your attention"
             if s.status == .idle {
                 // N-7: Claude's idle reminder. Update the message, don't notify again.
                 s.lastMessage = message
@@ -142,7 +178,7 @@ public enum SessionReducer {
             s.lastMessage = nil
             if isFocused { return nil }
             s.unread = true
-            return SessionAlert(sessionId: s.id, kind: .done, title: s.name, subtitle: "Done", body: "\(s.provider.descriptor.displayName) finished and is waiting for your next task")
+            return SessionAlert(sessionId: s.id, kind: .done, title: s.name, subtitle: "Done", body: "\(s.currentProvider.descriptor.displayName) finished and is waiting for your next task")
         }
     }
 }

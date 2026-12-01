@@ -40,6 +40,8 @@ public enum ProviderDetection {
         case .gemini:
             return ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_GCA",
                     "GOOGLE_GEMINI_BASE_URL", "GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_CLI_USE_COMPUTE_ADC", "CLOUD_SHELL"]
+        case .terminal:
+            return []
         }
     }
 
@@ -98,6 +100,8 @@ public enum ProviderDetection {
             fi
 
             """
+        case .terminal:
+            break
         }
         s += "printf '__bg_signin=%s\\n' \"$SIGNED\"\n"
         return s

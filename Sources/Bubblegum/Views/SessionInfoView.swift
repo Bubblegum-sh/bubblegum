@@ -111,9 +111,11 @@ struct SessionInfoPopover: View {
                 if hasModelSection { section { modelSection } }
                 if let info = monitor.info, info.startedAt != nil { section { timeSection(info, now: context.date) } }
                 if let tokens = monitor.info?.tokens { section(bottom: 16) { tokenSection(tokens) } }
-                if session.provider != .claude {
+                if session.conversationProvider != .claude {
                     section(bottom: 14) {
-                        Text("Time and token use are shown for Claude Code sessions only.")
+                        Text(session.conversationProvider == nil
+                             ? "Model and token use appear once an agent has run in this terminal."
+                             : "Time and token use are shown for Claude Code sessions only.")
                             .font(.system(size: 11))
                             .foregroundStyle(theme.text3)
                             .fixedSize(horizontal: false, vertical: true)
@@ -179,17 +181,26 @@ struct SessionInfoPopover: View {
                 }
                 chip {
                     ProviderTagText(provider: session.provider)
-                    Text(session.provider.descriptor.fullName)
+                    Text(session.isTerminal ? "Terminal · \(LaunchCommand.shellName())" : session.provider.descriptor.fullName)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Provider: \(session.provider.descriptor.fullName)")
+                // BUB-19: the agent run in a terminal; its model and tokens are what follows.
+                if session.isTerminal, let agent = session.lastAgent {
+                    chip {
+                        ProviderTagText(provider: agent)
+                        Text(agent.descriptor.fullName + (session.activeAgent == agent ? " · running" : ""))
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Agent: \(agent.descriptor.fullName)\(session.activeAgent == agent ? ", running" : "")")
+                }
             }
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 12))
     }
 
     /// Only Claude Code transcripts are read for time and token use.
-    private var claudeId: String? { session.provider == .claude ? session.providerSessionId : nil }
+    private var claudeId: String? { session.conversationProvider == .claude ? session.providerSessionId : nil }
 
     private func chip<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6, content: content)

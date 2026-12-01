@@ -34,6 +34,10 @@ enum DebugSnapshot {
                 case "hints": store.shortcutHintsVisible = true
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
+                case "terminal":
+                    store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .terminal)
+                    store.cancelRename()
+                case "newterminal": store.showNewSessionSheet(terminal: true)
                 case "codex": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .codex)
                 case "settings": captureSettings(store: store, settings: settings, to: "\(prefix)-settingswindow.png")
                 case "down": store.newSessionIndex += 1
@@ -88,6 +92,9 @@ enum DebugSnapshot {
                 case "askdelete": if let id = store.selectedId { store.requestDelete(id) }
                 case "delete": if let id = store.confirmDeleteId ?? store.selectedId { store.delete(id) }
                 case "hittest": hitTest(to: "\(prefix)-hits.txt")
+                case _ where step.hasPrefix("type="):
+                    // Types a line into the selected terminal (no commas: they separate steps).
+                    if let id = store.selectedId { store.terminals.view(for: id)?.send(txt: String(step.dropFirst(5)) + "\r") }
                 default: break
                 }
                 try? await Task.sleep(for: .seconds(1.5))
