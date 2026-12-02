@@ -20,6 +20,8 @@ struct SessionRow: View {
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
     @State private var hover = false
+    /// The pointer is over the "…" itself (it turns pink).
+    @State private var menuHover = false
     @FocusState private var menuFocused: Bool
     @FocusState private var rowFocused: Bool
 
@@ -91,22 +93,28 @@ struct SessionRow: View {
             .accessibilityHidden(true)
     }
 
-    /// Same spot as a group heading's "…": 3 + 22/2 = 14 pt from the edge, over the unread dot.
+    /// The "…" target: most of the row's height at its right edge, so it is easy to hit.
+    static let menuTarget = NSSize(width: 32, height: 40)
+
+    /// Same spot as a group heading's "…": 32/2 = 16 pt from the edge, over the unread dot.
+    /// A borderless Menu takes clicks only on its label image and ignores `frame` and
+    /// `contentShape` on the label, so the image itself is the whole target: the dots
+    /// drawn in the middle of a transparent `menuTarget`-sized image.
     private var menuButton: some View {
         Menu {
             SessionMenuItems(session: session)
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(theme.text2)
+            // Coloured here: the menu would tint a template image with the accent all the time.
+            // Pink while the pointer is over it, like the plain SF Symbol it replaces.
+            Image(nsImage: PaddedSymbol.image("ellipsis", pointSize: 12, weight: .semibold,
+                                              color: menuHover ? theme.accent : theme.textSecondary, canvas: Self.menuTarget))
         }
+        .onHover { menuHover = $0 }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .frame(width: 22, height: 22)
         .focused($menuFocused)
         .opacity(showsMenu ? 1 : 0)
-        .padding(.trailing, 3)
         .help("\(session.name) actions")
         .accessibilityLabel("\(session.name) actions")
     }
@@ -305,5 +313,30 @@ struct SessionMenuItems: View {
 
     private var sessionInfo: some View {
         Button { store.toggleSessionInfo(session.id) } label: { Label("Session Info", systemImage: "info.circle") }
+    }
+}
+
+/// An SF Symbol drawn in the middle of a larger transparent image. A borderless `Menu` is as
+/// big as its label image, so this is how its click target grows past the glyph.
+enum PaddedSymbol {
+    private static var cache: [String: NSImage] = [:]
+
+    @MainActor
+    static func image(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor, canvas: NSSize) -> NSImage {
+        let key = "\(name)|\(pointSize)|\(weight.rawValue)|\(color)|\(canvas.width)x\(canvas.height)"
+        if let hit = cache[key] { return hit }
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        let image = NSImage(size: canvas, flipped: false) { rect in
+            guard let symbol else { return true }
+            let s = symbol.size
+            symbol.draw(in: NSRect(x: ((rect.width - s.width) / 2).rounded(), y: ((rect.height - s.height) / 2).rounded(),
+                                   width: s.width, height: s.height))
+            return true
+        }
+        image.isTemplate = false
+        cache[key] = image
+        return image
     }
 }
