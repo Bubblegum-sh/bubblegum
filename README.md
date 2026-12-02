@@ -6,15 +6,16 @@ Each session is a real terminal running `claude` in a project folder. Bubblegum 
 status (Working, Needs you, Your turn), notifies you when Claude finishes or asks for permission, and keeps
 the list tidy with search, rename and archive.
 
-**[⬇ Download Bubblegum for Mac](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.4.0-alpha/Bubblegum.dmg)**
-· version 0.4.0 (alpha) · macOS 14 Sonoma or later · Apple Silicon and Intel ·
+**[⬇ Download Bubblegum for Mac](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.5.0-alpha/Bubblegum.dmg)**
+· version 0.5.0 (alpha) · macOS 14 Sonoma or later · Apple Silicon and Intel ·
 [all releases](https://github.com/Bubblegum-sh/bubblegum-terminal/releases)
 
 ## Features
 
 - **Claude Code, Codex or Gemini CLI.** Bubblegum finds the CLIs installed in your zsh environment and checks that you're signed in. Pick a default provider in Settings › Providers, or another Ready one for each new session in the New session sheet. The sidebar footer shows which providers are installed (`cl` / `cx` / `gm`) and which one the current session uses.
+- **Terminal sessions.** Start a plain login shell in a folder (⇧⌘T, or Quick terminal). Run `claude`, `codex` or `gemini` in it and the session picks up that agent's status, notifications and model until the agent exits. When you `/exit` an agent session, it stays open as a terminal instead of ending.
 - **Many sessions, one window.** Each session keeps running while you switch; scrollback stays intact.
-- **Live status from Claude Code's hooks.** Working, Needs you, Your turn, Ended: in the sidebar and the header.
+- **Live status for every provider.** Working, Needs you, Your turn, Ended: in the sidebar and the header, from Claude Code and Gemini hooks and from what Codex reports to the terminal.
 - **Notifications and a Dock badge** when a session you're not looking at finishes or needs an answer.
 - **Model and effort** of the last answer in the header, e.g. *Opus 5.5 · High effort*.
 - **Session Info** (right-click a session, or Session › Session Info): model and effort, when it started, active time, and token use (input, output, cache read, subagents included).
@@ -29,7 +30,7 @@ the list tidy with search, rename and archive.
 
 ## Install
 
-1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.4.0-alpha/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
+1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.5.0-alpha/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
 2. **First launch only:** this build isn't notarized by Apple yet, so macOS blocks it the first time.
    Open Bubblegum once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
    (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Bubblegum.app`.)
@@ -46,6 +47,7 @@ Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them
 | --- | --- |
 | ⌘T | New session (project, quick or recent) |
 | ⌘O / ⌘N | Open project… / Quick session |
+| ⇧⌘T | New terminal session (project, quick or recent) |
 | ⌘K | Quick switcher |
 | ⌘F | Search sessions |
 | ⌘1 … ⌘9 | Select one of the first nine sessions, archived ones skipped (or open a recent project in the New session sheet). Hold ⌘ to see the numbers on the sidebar rows |
