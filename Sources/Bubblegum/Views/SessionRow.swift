@@ -70,7 +70,17 @@ struct SessionRow: View {
         .anchorPreference(key: SessionInfoAnchorKey.self, value: .bounds) { store.infoSessionId == session.id ? $0 : nil }
     }
 
-    private var showsMenu: Bool { hover || menuFocused }
+    private var showsMenu: Bool { hover || menuFocused || Self.debugAlwaysShowsMenu }
+
+    #if DEBUG
+    /// `BUBBLEGUM_SHOW_ROW_MENUS=1`: the "…" stays visible for snapshots (no real hover there);
+    /// `=hover` also draws it as if the pointer were over it.
+    static let debugAlwaysShowsMenu = ["1", "hover"].contains(ProcessInfo.processInfo.environment["BUBBLEGUM_SHOW_ROW_MENUS"])
+    static let debugMenuHover = ProcessInfo.processInfo.environment["BUBBLEGUM_SHOW_ROW_MENUS"] == "hover"
+    #else
+    static let debugAlwaysShowsMenu = false
+    static let debugMenuHover = false
+    #endif
 
     /// While the hints show, rows ⌘N can't reach (archived, past the 9th) step back.
     private var rowOpacity: Double {
@@ -107,7 +117,7 @@ struct SessionRow: View {
             // Coloured here: the menu would tint a template image with the accent all the time.
             // Pink while the pointer is over it, like the plain SF Symbol it replaces.
             Image(nsImage: PaddedSymbol.image("ellipsis", pointSize: 12, weight: .semibold,
-                                              color: menuHover ? theme.accent : theme.textSecondary, canvas: Self.menuTarget))
+                                              color: menuHover || Self.debugMenuHover ? theme.accent : theme.textSecondary, canvas: Self.menuTarget))
         }
         .onHover { menuHover = $0 }
         .menuStyle(.borderlessButton)

@@ -107,6 +107,7 @@ enum DebugSnapshot {
                 case "askdelete": if let id = store.selectedId { store.requestDelete(id) }
                 case "delete": if let id = store.confirmDeleteId ?? store.selectedId { store.delete(id) }
                 case "hittest": hitTest(to: "\(prefix)-hits.txt")
+                case "menuhits": menuHits(to: "\(prefix)-menuhitarea.txt")
                 case _ where step.hasPrefix("type="):
                     // Types a line into the selected terminal (no commas: they separate steps).
                     // Return goes separately: sent with the text, TUIs like Codex take it as part of a paste.
@@ -151,6 +152,26 @@ enum DebugSnapshot {
             lines.append("\(name) @(\(Int(x)),\(Int(yTop))): \(chain.joined(separator: " < "))")
         }
         try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    /// The frame of every pop-up control (the rows' "…" menus), from the window's top-left:
+    /// a borderless Menu takes clicks anywhere in it and nowhere else.
+    /// With `BUBBLEGUM_SHOW_ROW_MENUS=1` the "…" stay visible for the snapshots.
+    private static func menuHits(to path: String) {
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }),
+              let root = window.contentView?.superview else { return }
+        let h = root.bounds.height
+        var lines: [String] = []
+        func walk(_ v: NSView) {
+            let name = String(describing: type(of: v))
+            if v is NSPopUpButton || name.lowercased().contains("popup") {
+                let r = v.convert(v.bounds, to: nil)
+                lines.append("\(name) x=\(Int(r.minX)) y=\(Int(h - r.maxY)) w=\(Int(r.width)) h=\(Int(r.height))")
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(root)
+        try? (lines.isEmpty ? "no pop-up controls" : lines.joined(separator: "\n")).write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// Renders Settings offscreen (it lives in its own window).
