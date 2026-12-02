@@ -42,6 +42,7 @@ final class TerminalController: NSObject, LocalProcessTerminalViewDelegate {
     let view: TFTerminalView
     weak var registry: TerminalRegistry?
     private(set) var exited = false
+    private var oscObservation: TerminalOscObservation?
 
     init(sessionId: UUID) {
         self.sessionId = sessionId
@@ -49,6 +50,16 @@ final class TerminalController: NSObject, LocalProcessTerminalViewDelegate {
         super.init()
         view.processDelegate = self
         view.optionAsMetaKey = true
+        // Codex reports its turn state through the terminal (OSC 7501).
+        oscObservation = view.observeOscEvents(codes: [AgentTerminalStatus.oscCode]) { [weak self] event in
+            guard let status = AgentTerminalStatus.parse(event.payload[...]) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.registry?.agentStatus(self, status)
+                }
+            }
+        }
     }
 
     func start(provider: ProviderID, directory: String, mode: LaunchMode) {
@@ -97,6 +108,7 @@ final class TerminalRegistry {
     private var controllers: [UUID: TerminalController] = [:]
     var onExit: ((UUID, Int32?) -> Void)?
     var onTitle: ((UUID, String) -> Void)?
+    var onAgentStatus: ((UUID, AgentTerminalStatus) -> Void)?
 
     private var theme: Theme = .dark
     private var fontSize: CGFloat = 13
@@ -155,6 +167,11 @@ final class TerminalRegistry {
     fileprivate func titleChanged(_ c: TerminalController, title: String) {
         guard controllers[c.sessionId] === c else { return }
         onTitle?(c.sessionId, title)
+    }
+
+    fileprivate func agentStatus(_ c: TerminalController, _ status: AgentTerminalStatus) {
+        guard controllers[c.sessionId] === c else { return }
+        onAgentStatus?(c.sessionId, status)
     }
 
     fileprivate func processExited(_ c: TerminalController, exitCode: Int32?) {

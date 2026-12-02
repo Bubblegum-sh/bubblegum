@@ -15,15 +15,22 @@ public enum CodexSessions {
 
     /// Whether `codex resume <id>` has a conversation to open.
     public static func exists(sessionId: String, paths: AppPaths) -> Bool {
-        guard LaunchCommand.isSafeId(sessionId) else { return false }
+        url(sessionId: sessionId, paths: paths, readableOnly: false) != nil
+    }
+
+    /// The conversation's rollout file. `readableOnly` skips compressed (`.zst`) ones.
+    public static func url(sessionId: String, paths: AppPaths, readableOnly: Bool = true) -> URL? {
+        guard LaunchCommand.isSafeId(sessionId) else { return nil }
         let id = sessionId.lowercased()
         guard let e = FileManager.default.enumerator(at: sessionsDirectory(paths), includingPropertiesForKeys: nil,
-                                                     options: [.skipsHiddenFiles]) else { return false }
+                                                     options: [.skipsHiddenFiles]) else { return nil }
         for case let url as URL in e {
             let name = url.lastPathComponent.lowercased()
-            if isRollout(name) && name.contains(id) { return true }
+            guard isRollout(name), name.contains(id) else { continue }
+            if readableOnly && !name.hasSuffix(".jsonl") { continue }
+            return url
         }
-        return false
+        return nil
     }
 
     /// The first line's id and cwd.

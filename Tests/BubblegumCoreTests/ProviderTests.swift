@@ -98,16 +98,16 @@ private func write(_ text: String, to url: URL) throws {
     @Test func commands() {
         #expect(LaunchCommand.command(provider: .claude, mode: .new(sessionId: id)) == "claude --session-id '\(id)'")
         #expect(LaunchCommand.command(provider: .claude, mode: .resume(id: id)) == "claude --resume '\(id)'")
-        #expect(LaunchCommand.command(provider: .codex, mode: .new(sessionId: nil)) == "codex")
-        #expect(LaunchCommand.command(provider: .codex, mode: .resume(id: id)) == "codex resume '\(id)'")
-        #expect(LaunchCommand.command(provider: .codex, mode: .resumeLatest) == "codex resume --last")
+        #expect(LaunchCommand.command(provider: .codex, mode: .new(sessionId: nil)) == "codex --no-daemon")
+        #expect(LaunchCommand.command(provider: .codex, mode: .resume(id: id)) == "codex resume --no-daemon '\(id)'")
+        #expect(LaunchCommand.command(provider: .codex, mode: .resumeLatest) == "codex resume --no-daemon --last")
         #expect(LaunchCommand.command(provider: .gemini, mode: .new(sessionId: id)) == "gemini --session-id '\(id)'")
         #expect(LaunchCommand.command(provider: .gemini, mode: .resume(id: id)) == "gemini --resume '\(id)'")
         #expect(LaunchCommand.command(provider: .gemini, mode: .resumeLatest) == "gemini --resume latest")
     }
 
     @Test func oddIdsAreNeverPassed() {
-        #expect(LaunchCommand.command(provider: .codex, mode: .resume(id: "x; rm -rf ~")) == "codex")
+        #expect(LaunchCommand.command(provider: .codex, mode: .resume(id: "x; rm -rf ~")) == "codex --no-daemon")
         #expect(LaunchCommand.command(provider: .gemini, mode: .new(sessionId: "$(id)")) == "gemini")
     }
 

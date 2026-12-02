@@ -1,7 +1,6 @@
 import Foundation
 
-/// Which agent CLI a session runs. v1 only launches Claude Code; the others are here so the
-/// Session Info data model doesn't have to change when they are added.
+/// Which agent CLI a session's Session Info comes from.
 public enum SessionProviderKind: String, Codable, Equatable, Sendable {
     case claude, codex, gemini
 
@@ -240,6 +239,105 @@ public struct ClaudeSessionInfoProvider: SessionInfoProvider {
 
     private static func fileSize(_ url: URL) -> UInt64? {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.uint64Value
+    }
+}
+
+// MARK: - Codex
+
+/// Codex rollouts (`CodexSessions`): every line has a `timestamp`; `turn_context` lines name the
+/// model; `event_msg` lines of type `token_count` carry the conversation's running totals.
+public struct CodexSessionInfoProvider: SessionInfoProvider {
+    public let paths: AppPaths
+
+    public init(paths: AppPaths = .standard) {
+        self.paths = paths
+    }
+
+    public var kind: SessionProviderKind { .codex }
+
+    public func locate(sessionId: String) -> TranscriptLocation? {
+        CodexSessions.url(sessionId: sessionId, paths: paths).map { TranscriptLocation(main: $0) }
+    }
+
+    public struct State: Sendable {
+        var offset: UInt64 = 0
+        var model: String?
+        var timestamps: [Date] = []
+        /// The latest running total (each `token_count` repeats the whole conversation's).
+        var usage: TokenUsage?
+
+        public init() {}
+    }
+
+    public func makeState() -> State { State() }
+
+    public func parse(_ location: TranscriptLocation, state: inout State) -> SessionInfo {
+        let url = location.main
+        if let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.uint64Value,
+           size < state.offset {
+            state = State()
+        }
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            defer { try? handle.close() }
+            if let size = try? handle.seekToEnd(), size > state.offset {
+                try? handle.seek(toOffset: state.offset)
+                if let data = try? handle.readToEnd(), let lastNewline = data.lastIndex(of: UInt8(ascii: "\n")) {
+                    let complete = data[data.startIndex...lastNewline]
+                    state.offset += UInt64(complete.count)
+                    for line in complete.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: true) {
+                        Self.consume(Data(line), state: &state)
+                    }
+                }
+            }
+        }
+        return SessionInfo(
+            provider: .codex,
+            model: state.model,
+            startedAt: state.timestamps.min(),
+            lastActivityAt: state.timestamps.max(),
+            activeDuration: state.timestamps.isEmpty ? nil : SessionInfo.activeTime(state.timestamps),
+            tokens: state.usage.flatMap { $0.isEmpty ? nil : $0 }
+        )
+    }
+
+    static func consume(_ line: Data, state: inout State) {
+        guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+        if let raw = obj["timestamp"] as? String, let date = ClaudeSessionInfoProvider.parseTimestamp(raw) {
+            state.timestamps.append(date)
+        }
+        let payload = obj["payload"] as? [String: Any]
+        switch obj["type"] as? String {
+        case "turn_context":
+            if let model = payload?["model"] as? String, !model.isEmpty { state.model = model }
+        case "event_msg":
+            guard payload?["type"] as? String == "token_count",
+                  let total = (payload?["info"] as? [String: Any])?["total_token_usage"] as? [String: Any] else { return }
+            func int(_ k: String) -> Int { (total[k] as? NSNumber)?.intValue ?? 0 }
+            // `input_tokens` includes the cached part, which Session Info shows separately.
+            let cached = int("cached_input_tokens")
+            state.usage = TokenUsage(input: max(0, int("input_tokens") - cached), output: int("output_tokens"), cacheRead: cached)
+        default:
+            break
+        }
+    }
+}
+
+/// Reads Session Info for any provider, so a view can hold one without knowing which.
+public protocol SessionInfoSource: AnyObject, Sendable {
+    func refresh() async -> SessionInfo?
+    var mainFile: URL? { get async }
+}
+
+extension SessionInfoReader: SessionInfoSource {}
+
+public enum SessionInfoSources {
+    /// The reader for a session's conversation, or nil when its provider has no Session Info yet.
+    public static func make(provider: ProviderID, sessionId: String, paths: AppPaths = .standard) -> (any SessionInfoSource)? {
+        switch provider {
+        case .claude: return SessionInfoReader(provider: ClaudeSessionInfoProvider(), sessionId: sessionId)
+        case .codex: return SessionInfoReader(provider: CodexSessionInfoProvider(paths: paths), sessionId: sessionId)
+        case .gemini, .terminal: return nil
+        }
     }
 }
 

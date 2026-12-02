@@ -26,7 +26,10 @@ public enum LaunchCommand {
         !id.isEmpty && id.count <= 128 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 
-    /// The provider command line (without `exec`), e.g. `claude --resume 'abc'`, `codex resume --last`.
+    /// Keeps Codex's hooks in its own process (see `command(provider:mode:)`).
+    public static let codexNoDaemon = "--no-daemon"
+
+    /// The provider command line (without `exec`), e.g. `claude --resume 'abc'`, `codex resume --no-daemon --last`.
     public static func command(provider: ProviderID, mode: LaunchMode) -> String {
         let exe = provider.descriptor.executable
         switch (provider, mode) {
@@ -36,10 +39,15 @@ public enum LaunchCommand {
             return exe + " --resume " + shellQuote(id)
         case (.claude, .resumeLatest):
             return exe + " --continue"
+        // Codex runs without its shared background server: hooks run in that server, with the
+        // environment of whichever Codex started it, so `BUBBLEGUM_SESSION_ID` would name the
+        // wrong session (or none).
         case (.codex, .resume(let id)) where isSafeId(id):
-            return exe + " resume " + shellQuote(id)
+            return exe + " resume " + codexNoDaemon + " " + shellQuote(id)
         case (.codex, .resumeLatest):
-            return exe + " resume --last"
+            return exe + " resume " + codexNoDaemon + " --last"
+        case (.codex, _):
+            return exe + " " + codexNoDaemon
         case (.gemini, .new(let id?)) where isSafeId(id):
             return exe + " --session-id " + shellQuote(id)
         case (.gemini, .resume(let id)) where isSafeId(id):

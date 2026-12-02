@@ -116,6 +116,7 @@ final class SessionStore: ObservableObject {
 
         terminals.onExit = { [weak self] id, code in self?.processExited(id, exitCode: code) }
         terminals.onTitle = { [weak self] id, title in self?.titleChanged(id, title: title) }
+        terminals.onAgentStatus = { [weak self] id, status in self?.agentStatusReported(id, status) }
         notifier.onOpen = { [weak self] id in self?.select(id, focusTerminal: true) }
         notifier.setUp()
 
@@ -385,6 +386,7 @@ final class SessionStore: ObservableObject {
         mutate(id) {
             $0.status = s.isTerminal ? .shell : .starting
             $0.commandNotFound = false
+            $0.statusFromTerminal = false
             $0.exitCode = nil
             $0.terminalTitle = nil
             $0.lastMessage = nil
@@ -831,6 +833,10 @@ final class SessionStore: ObservableObject {
                 // shell is back at its prompt) or after the shell ended must not bring it back.
                 guard case .command(let pid)? = terminals.foreground(s.id) else { continue }
                 if event.agent == nil { event.agent = foregroundCommand(s.id, pid: pid)?.agent }
+                // Codex typed in a shell runs its hooks in its shared background server, with the
+                // environment of whichever Codex started it: an event may be another session's.
+                if event.agent == .codex, let cwd = event.cwd,
+                   (cwd as NSString).standardizingPath != (s.directory as NSString).standardizingPath { continue }
             }
             let alert = SessionReducer.apply(event, to: &s, isFocused: isFocused(s.id))
             sessions[i] = s
@@ -839,6 +845,27 @@ final class SessionStore: ObservableObject {
             if s.id == selectedId { git.refresh() } // Claude may have committed or switched branches
         }
         if changed { persist() }
+    }
+
+    /// An agent reported its turn state through the terminal (Codex, OSC 7501).
+    private func agentStatusReported(_ id: UUID, _ status: AgentTerminalStatus) {
+        guard var s = session(id), s.status.isRunning else { return }
+        if s.isTerminal {
+            // Only while the agent runs in the shell (a late report after it exited is dropped).
+            guard case .command? = terminals.foreground(id) else { return }
+            if s.activeAgent == nil, let agent = status.agent { s.agentStarted(agent) }
+            guard s.activeAgent != nil else { return }
+        }
+        let alert = SessionReducer.apply(status, to: &s, isFocused: isFocused(id))
+        if status.state == .done, !s.isTerminal, s.provider == .codex, s.providerSessionId == nil, let launched = s.launchedAt {
+            // No hook brought the conversation id (hooks not trusted yet): its file exists by now.
+            let claimed = Set(sessions.filter { $0.id != id }.compactMap(\.providerSessionId))
+            s.providerSessionId = CodexSessions.find(directory: s.directory, launchedAt: launched, excluding: claimed, paths: paths)
+        }
+        guard s != session(id) else { return }
+        mutate(id) { $0 = s }
+        if let alert { notifier.post(alert) }
+        if alert != nil || status.state == .done { persist() }
     }
 
     private func processExited(_ id: UUID, exitCode: Int32?) {

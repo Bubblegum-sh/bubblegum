@@ -111,11 +111,11 @@ struct SessionInfoPopover: View {
                 if hasModelSection { section { modelSection } }
                 if let info = monitor.info, info.startedAt != nil { section { timeSection(info, now: context.date) } }
                 if let tokens = monitor.info?.tokens { section(bottom: 16) { tokenSection(tokens) } }
-                if session.conversationProvider != .claude {
+                if !Self.readsTranscript(session.conversationProvider) {
                     section(bottom: 14) {
                         Text(session.conversationProvider == nil
                              ? "Model and token use appear once an agent has run in this terminal."
-                             : "Time and token use are shown for Claude Code sessions only.")
+                             : "Time and token use are shown for Claude Code and Codex sessions only.")
                             .font(.system(size: 11))
                             .foregroundStyle(theme.text3)
                             .fixedSize(horizontal: false, vertical: true)
@@ -140,9 +140,10 @@ struct SessionInfoPopover: View {
         .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 20, y: 10)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Session info: \(session.name)")
-        .onAppear { monitor.track(claudeId: claudeId, running: session.status.isRunning) }
-        .onChange(of: session.providerSessionId) { _, _ in monitor.track(claudeId: claudeId, running: session.status.isRunning) }
-        .onChange(of: session.status.isRunning) { _, running in monitor.track(claudeId: claudeId, running: running) }
+        .onAppear { monitor.track(conversation, running: session.status.isRunning) }
+        .onChange(of: session.providerSessionId) { _, _ in monitor.track(conversation, running: session.status.isRunning) }
+        .onChange(of: session.conversationProvider) { _, _ in monitor.track(conversation, running: session.status.isRunning) }
+        .onChange(of: session.status.isRunning) { _, running in monitor.track(conversation, running: running) }
         .onDisappear { monitor.stop() }
     }
 
@@ -199,8 +200,13 @@ struct SessionInfoPopover: View {
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 12))
     }
 
-    /// Only Claude Code transcripts are read for time and token use.
-    private var claudeId: String? { session.conversationProvider == .claude ? session.providerSessionId : nil }
+    /// Claude Code and Codex transcripts are read for time and token use.
+    static func readsTranscript(_ provider: ProviderID?) -> Bool { provider == .claude || provider == .codex }
+
+    private var conversation: SessionInfoMonitor.Tracked? {
+        guard let p = session.conversationProvider, Self.readsTranscript(p), let id = session.providerSessionId else { return nil }
+        return .init(provider: p, sessionId: id)
+    }
 
     private func chip<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6, content: content)

@@ -44,7 +44,7 @@ import Testing
 
     @Test func agentExitHandsOverToAShell() {
         let s = LaunchCommand.script(provider: .codex, directory: "/x", mode: .new(sessionId: nil), shell: "/bin/zsh")
-        #expect(s.contains("; codex; printf '\\033]2;\(LaunchCommand.agentExitedTitle)\\007'; exec '/bin/zsh' -l -i; }"))
+        #expect(s.contains("; codex --no-daemon; printf '\\033]2;\(LaunchCommand.agentExitedTitle)\\007'; exec '/bin/zsh' -l -i; }"))
         #expect(!s.contains("exec codex"))
     }
 
