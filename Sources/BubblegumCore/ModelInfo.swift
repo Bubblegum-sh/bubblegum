@@ -1,6 +1,7 @@
 import Foundation
 
-/// The model and reasoning effort a session last used, read from its Claude Code transcript.
+/// The model and reasoning effort a session last used, read from its transcript (Claude Code,
+/// Codex or Gemini CLI) or reported in a hook payload.
 public struct ModelInfo: Codable, Equatable, Sendable {
     /// Raw model id, e.g. "claude-opus-5-5".
     public var model: String
@@ -68,7 +69,8 @@ public struct ModelInfo: Codable, Equatable, Sendable {
         return latest(inTranscriptTail: data)
     }
 
-    /// Scans JSONL lines from the end for an assistant record (or an API request) with a model.
+    /// Scans JSONL lines from the end for an assistant record (or an API request) with a model:
+    /// Claude Code transcripts, Codex rollouts and Gemini CLI chats.
     public static func latest(inTranscriptTail data: Data) -> ModelInfo? {
         let lines = data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: true)
         for line in lines.reversed() {
@@ -81,6 +83,15 @@ public struct ModelInfo: Codable, Equatable, Sendable {
                 guard let params = obj["params"] as? [String: Any], let model = params["model"] as? String else { continue }
                 let effort = (params["output_config"] as? [String: Any])?["effort"] as? String
                 return ModelInfo(model: model, effort: effort)
+            case "turn_context":
+                // Codex rollout: `{"type":"turn_context","payload":{"model":…,"effort":…}}`, one per turn.
+                guard let p = obj["payload"] as? [String: Any], let model = p["model"] as? String, !model.isEmpty else { continue }
+                let effort = (p["effort"] as? String) ?? (p["reasoning_effort"] as? String)
+                return ModelInfo(model: model, effort: effort)
+            case "gemini":
+                // Gemini CLI chat: `{"type":"gemini","model":…,"tokens":{…},…}`, one per answer.
+                guard let model = obj["model"] as? String, !model.isEmpty else { continue }
+                return ModelInfo(model: model)
             default:
                 continue
             }

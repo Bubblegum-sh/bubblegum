@@ -38,7 +38,7 @@ the list tidy with search, rename and archive.
 
 You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
 [Gemini CLI](https://www.geminicli.com/docs/get-started/installation) installed and working in your terminal (on your PATH).
-Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them) and for Gemini into `~/.gemini/settings.json`. Bubblegum starts it through your login shell, so your `~/.zshrc` setup applies.
+Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them) and for Gemini into `~/.gemini/settings.json`. Codex sessions start with `--no-daemon`, so their hooks run in the session's own process; their status comes from what Codex reports to the terminal, so it works even before you trust the hooks. Bubblegum starts it through your login shell, so your `~/.zshrc` setup applies.
 
 ## Keyboard shortcuts
 

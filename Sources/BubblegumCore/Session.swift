@@ -73,6 +73,9 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var status: SessionStatus = .paused
     /// Set when the launch failed because the provider's command is not on PATH.
     public var commandNotFound: Bool = false
+    /// The running agent reports its status through the terminal (`AgentTerminalStatus`, Codex):
+    /// its hooks then no longer change the status. Reset whenever a new agent process starts.
+    public var statusFromTerminal: Bool = false
     /// BUB-19 (terminal sessions): the agent running in the shell right now.
     public var activeAgent: ProviderID?
     /// BUB-19: the agent that just exited back to the shell ("Claude exited · ~/code").
@@ -170,6 +173,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         }
         activeAgent = agent
         lastAgent = agent
+        statusFromTerminal = false
         exitedAgent = nil
         foregroundCommand = nil
         terminalTitle = nil
@@ -182,6 +186,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         guard isTerminal, let agent = activeAgent else { return }
         activeAgent = nil
         exitedAgent = agent
+        statusFromTerminal = false
         foregroundCommand = nil
         terminalTitle = nil
         lastMessage = nil
@@ -196,6 +201,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         exitedAgent = provider
         provider = .terminal
         activeAgent = nil
+        statusFromTerminal = false
         foregroundCommand = nil
         terminalTitle = nil
         lastMessage = nil
@@ -221,7 +227,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         if isTerminal && activeAgent == nil { return shellSubtitle }
         if status == .waiting, let m = lastMessage, !m.isEmpty { return m }
         if status == .ended { return commandNotFound ? "\(provider.descriptor.executable) not found" : "Session ended" }
-        if status.isRunning, let t = Self.cleanTitle(terminalTitle), !t.isEmpty { return t }
+        if status.isRunning, let t = Self.cleanTitle(terminalTitle, folder: (directory as NSString).lastPathComponent), !t.isEmpty { return t }
         switch status {
         case .paused: return "Paused · " + displayPath
         case .starting: return "Starting… · " + displayPath
@@ -236,6 +242,18 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
 
     /// Claude, Codex and Gemini prefix their terminal titles with spinner glyphs (e.g. "✳ Fix tests",
     /// "✦  Working…"). Strip them (and Gemini's padding).
+    /// Also drops what Codex adds around its task name: "[ ! ] Action Required | Fix tests | api"
+    /// → "Fix tests" (the folder is already on the row).
+    public static func cleanTitle(_ title: String?, folder: String) -> String? {
+        guard var t = cleanTitle(title) else { return nil }
+        let actionRequired = "Action Required | "
+        if t.hasPrefix(actionRequired) { t.removeFirst(actionRequired.count) }
+        if !folder.isEmpty, t.hasSuffix(" | " + folder) { t.removeLast(folder.count + 3) }
+        else if t == folder { return nil }
+        let s = t.trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? nil : s
+    }
+
     public static func cleanTitle(_ title: String?) -> String? {
         guard let title else { return nil }
         let trimmed = title.drop { ch in

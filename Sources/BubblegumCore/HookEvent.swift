@@ -78,9 +78,12 @@ public struct HookEvent: Equatable, Sendable {
         let payload = obj["payload"] as? [String: Any] ?? [:]
         let name = payload["hook_event_name"] as? String
         let sid = (payload["session_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        // A subagent's events carry the main conversation's id plus its own `agent_id`: they
+        // must not move the session's status (its Stop is not the session's).
+        let fromSubagent = (payload["agent_id"] as? String).map { !$0.isEmpty } ?? false
         return HookEvent(
             appSessionId: id,
-            kind: name.flatMap(Kind.init(eventName:)),
+            kind: fromSubagent ? nil : name.flatMap(Kind.init(eventName:)),
             rawEventName: name,
             providerSessionId: sid,
             cwd: payload["cwd"] as? String,
@@ -143,6 +146,13 @@ public enum SessionReducer {
         }
         s.lastActivity = now
         guard let kind = event.kind else { return nil }
+        if s.statusFromTerminal && kind != .sessionEnd {
+            // The terminal reports the status (Codex); a hook only brings the exact request.
+            if kind == .notification, let m = event.message, s.status == .waiting || s.status == .working {
+                s.lastMessage = m
+            }
+            return nil
+        }
 
         switch kind {
         case .sessionEnd:

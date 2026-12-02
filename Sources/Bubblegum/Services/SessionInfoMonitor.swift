@@ -8,23 +8,30 @@ import BubblegumCore
 final class SessionInfoMonitor: ObservableObject {
     @Published private(set) var info: SessionInfo?
 
-    private var claudeId: String?
-    private var reader: SessionInfoReader<ClaudeSessionInfoProvider>?
+    /// The conversation being read: its provider and id.
+    private var tracked: Tracked?
+    private var reader: (any SessionInfoSource)?
     private var source: DispatchSourceFileSystemObject?
     private var watchedPath: String?
     private var timer: Timer?
     private var refreshing = false
     private var refreshAgain = false
 
+    struct Tracked: Equatable {
+        var provider: ProviderID
+        var sessionId: String
+    }
+
     static let pollInterval: TimeInterval = 2
 
-    /// Call on appear and whenever the session's Claude id or running state changes.
-    func track(claudeId: String?, running: Bool) {
-        if claudeId != self.claudeId {
+    /// Call on appear and whenever the session's conversation or running state changes.
+    /// nil = nothing to read (no conversation yet, or a provider without Session Info).
+    func track(_ conversation: Tracked?, running: Bool) {
+        if conversation != tracked {
             stopWatching()
-            self.claudeId = claudeId
+            tracked = conversation
             info = nil
-            reader = claudeId.map { SessionInfoReader(provider: ClaudeSessionInfoProvider(), sessionId: $0) }
+            reader = conversation.flatMap { SessionInfoSources.make(provider: $0.provider, sessionId: $0.sessionId) }
         }
         timer?.invalidate()
         timer = nil
@@ -41,7 +48,7 @@ final class SessionInfoMonitor: ObservableObject {
         timer = nil
         stopWatching()
         reader = nil
-        claudeId = nil
+        tracked = nil
     }
 
     private func refresh() {

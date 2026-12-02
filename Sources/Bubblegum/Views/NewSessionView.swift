@@ -163,12 +163,16 @@ struct NewSessionView: View {
                 Text("Terminal")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(on ? theme.text1 : theme.text2)
-                Spacer(minLength: 0)
-                Text("⇧⌘T").font(.system(size: 10)).foregroundStyle(theme.text3)
+                    .lineLimit(1)
+                    .fixedSize()
+                // Dropped first when the row is short of room (the tooltip still names it).
+                ViewThatFits(in: .horizontal) {
+                    Text("⇧⌘T").font(.system(size: 10)).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
             }
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 7).fill(on ? theme.selectedRowC : .clear))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1).opacity(on ? 1 : 0))
             .contentShape(Rectangle())
@@ -185,17 +189,22 @@ struct NewSessionView: View {
         return Button { store.newSessionProvider = id } label: {
             HStack(spacing: 8) {
                 ProviderTagText(provider: id)
+                    .fixedSize()
                 Text(id.descriptor.displayName)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(on ? theme.text1 : theme.text2)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .fixedSize()
                 if isDefault {
-                    Text("default").font(.system(size: 10)).foregroundStyle(theme.text3)
+                    // Dropped first when the row is short of room (Settings › Providers names the default).
+                    ViewThatFits(in: .horizontal) {
+                        Text("default").font(.system(size: 10)).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
                 }
             }
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 7).fill(on ? theme.selectedRowC : .clear))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(theme.accentC, lineWidth: 1).opacity(on ? 1 : 0))
             .contentShape(Rectangle())
