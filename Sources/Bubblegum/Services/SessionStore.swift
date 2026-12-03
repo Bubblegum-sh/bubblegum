@@ -977,13 +977,6 @@ final class SessionStore: ObservableObject {
     func debugEnd() {
         if let id = selectedId { terminals.remove(id); processExited(id, exitCode: 0) }
     }
-
-    /// Snapshot aid (README screenshot): give the visible sessions these statuses, in sidebar order.
-    func debugSetStatuses(_ statuses: [SessionStatus?]) {
-        for (id, status) in zip(visibleIds, statuses) {
-            if let status { mutate(id) { $0.status = status } }
-        }
-    }
     #endif
 
     func shutdown() {

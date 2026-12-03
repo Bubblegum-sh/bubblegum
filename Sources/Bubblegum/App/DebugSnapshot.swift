@@ -46,12 +46,6 @@ enum DebugSnapshot {
                 case "filter": store.newSessionFilter = "par"
                 case "close": store.closeNewSessionSheet()
                 case "ended": store.debugEnd()
-                case "installhooks": store.installHooks()
-                case "keydown":
-                    if let id = store.selectedId { store.terminals.view(for: id)?.send([0x1b, 0x5b, 0x42]) }
-                case "statuses":
-                    // BUBBLEGUM_SNAPSHOT_STATUSES=working,waiting,idle,-,ended (raw values, "-" keeps one as it is).
-                    store.debugSetStatuses((env["BUBBLEGUM_SNAPSHOT_STATUSES"] ?? "").split(separator: ",").map { SessionStatus(rawValue: String($0)) })
                 case "first": if let id = store.visibleIds.first { store.select(id, focusTerminal: false) }
                 case "last": if let id = store.visibleIds.last { store.select(id, focusTerminal: false) }
                 case "togglearchived": store.archivedOpen.toggle()
@@ -207,30 +201,8 @@ enum DebugSnapshot {
         ctx.scaleBy(x: scale, y: scale)
         if !view.isFlipped { /* CALayer renders with y-up in a bitmap context already */ }
         layer.render(in: ctx)
-        // Layer rendering leaves the terminals' text out, so draw each terminal over its background
-        // colour, in a transparency layer (its drawing clears what it paints on).
-        for tv in terminalViews(in: view) where !tv.isHiddenOrHasHiddenAncestor {
-            let r = tv.convert(tv.bounds, to: view)
-            ctx.saveGState()
-            ctx.clip(to: r)
-            ctx.setFillColor(tv.nativeBackgroundColor.cgColor)
-            ctx.fill(r)
-            ctx.translateBy(x: r.minX, y: r.minY)
-            ctx.textMatrix = .identity
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            tv.draw(tv.bounds)
-            NSGraphicsContext.restoreGraphicsState()
-            ctx.endTransparencyLayer()
-            ctx.restoreGState()
-        }
         guard let img = ctx.makeImage() else { return }
         try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-    }
-
-    private static func terminalViews(in view: NSView) -> [TFTerminalView] {
-        (view as? TFTerminalView).map { [$0] } ?? view.subviews.flatMap(terminalViews)
     }
 }
 #endif
