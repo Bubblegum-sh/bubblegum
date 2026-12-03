@@ -1,16 +1,54 @@
-# Bubblegum
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Bubblegum app icon">
+</p>
 
-**Run several Claude Code sessions side by side in one Mac window, and always know which one needs you.**
+<h1 align="center">Bubblegum</h1>
 
-Each session is a real terminal running `claude` in a project folder. Bubblegum names it, shows its live
-status (Working, Needs you, Your turn), notifies you when Claude finishes or asks for permission, and keeps
-the list tidy with search, rename and archive.
+<p align="center">
+  <b>Run Claude Code, Codex and Gemini sessions side by side in one Mac window,<br>and always know which one needs you.</b>
+</p>
 
-**[⬇ Download Bubblegum for Mac](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.5.0-alpha/Bubblegum.dmg)**
-· version 0.5.0 (alpha) · macOS 14 Sonoma or later · Apple Silicon and Intel ·
-[all releases](https://github.com/Bubblegum-sh/bubblegum-terminal/releases)
+<p align="center">
+  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Bubblegum-sh/bubblegum-terminal?include_prereleases&label=release&color=E30066"></a>
+  <img alt="macOS 14+ · Apple Silicon & Intel" src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-E30066">
+  <img alt="Built with Swift · SwiftUI" src="https://img.shields.io/badge/built%20with-Swift%20%C2%B7%20SwiftUI-E30066">
+  <img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-E30066">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-E30066"></a>
+</p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal/releases/latest/download/Bubblegum.dmg"><img src="docs/download.svg" height="48" alt="Download for Mac"></a>
+  &nbsp;
+  <a href="https://bubblegum.sh"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/website-dark.svg">
+    <img src="docs/website-light.svg" height="48" alt="bubblegum.sh">
+  </picture></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Bubblegum: sessions in coloured groups in the sidebar, each with its status (Working, Needs you, Your turn, Ended), next to a Claude Code session in a real terminal">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/statuses-dark.svg">
+    <img src="docs/statuses-light.svg" alt="Statuses: Working (agent is busy), Needs you (asks for permission), Your turn (answer is ready), Ended">
+  </picture>
+</p>
+
+## Why Bubblegum
+
+Each session is a real terminal running `claude`, `codex` or `gemini` in a project folder. Bubblegum names it,
+shows its live status, tells you when an agent finishes or asks for permission, and keeps the list tidy.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg">
+  <img src="docs/features-light.svg" width="100%" alt="Many sessions, one window: each keeps running while you switch. Know who needs you: live status, notifications and a Dock badge. Claude, Codex, Gemini: finds the CLIs you have installed. Groups and quick switcher: coloured groups, ⌘K to jump. Git branch switcher in the toolbar. Local only: no account, no backend, no telemetry.">
+</picture>
+
+<details>
+<summary><b>All features</b></summary>
+<br>
 
 - **Claude Code, Codex or Gemini CLI.** Bubblegum finds the CLIs installed in your zsh environment and checks that you're signed in. Pick a default provider in Settings › Providers, or another Ready one for each new session in the New session sheet. The sidebar footer shows which providers are installed (`cl` / `cx` / `gm`) and which one the current session uses.
 - **Terminal sessions.** Start a plain login shell in a folder (⇧⌘T, or Quick terminal). Run `claude`, `codex` or `gemini` in it and the session picks up that agent's status, notifications and model until the agent exits. When you `/exit` an agent session, it stays open as a terminal instead of ending.
@@ -28,94 +66,65 @@ the list tidy with search, rename and archive.
 - **Dark and light themes**, adjustable terminal font size.
 - **Local only:** no account, no backend, no telemetry. Bubblegum makes no network requests.
 
+</details>
+
 ## Install
 
-1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/download/v0.5.0-alpha/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
-2. **First launch only:** this build isn't notarized by Apple yet, so macOS blocks it the first time.
-   Open Bubblegum once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
-   (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Bubblegum.app`.)
-3. When Bubblegum asks, click **Install hooks**. This lets it see when Claude is working, needs you, or is done
-   (it adds four entries to `~/.claude/settings.json` and backs the file up first).
+1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
+2. When Bubblegum asks, click **Install hooks**, so it can see when an agent is working, needs you, or is done.
 
 You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
 [Gemini CLI](https://www.geminicli.com/docs/get-started/installation) installed and working in your terminal (on your PATH).
-Hooks for Codex go into `~/.codex/hooks.json` (Codex asks you once to trust them) and for Gemini into `~/.gemini/settings.json`. Codex sessions start with `--no-daemon`, so their hooks run in the session's own process; their status comes from what Codex reports to the terminal, so it works even before you trust the hooks. Bubblegum starts it through your login shell, so your `~/.zshrc` setup applies.
+
+> [!NOTE]
+> This alpha isn't notarized by Apple yet, so macOS blocks it the first time. Open Bubblegum once, then go to
+> **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+> (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Bubblegum.app`.)
+
+<details>
+<summary><b>What Install hooks changes</b></summary>
+<br>
+
+- **Claude Code:** four entries in `~/.claude/settings.json`; the file is backed up first.
+- **Codex:** hooks go into `~/.codex/hooks.json`, and Codex asks you once to trust them. Codex sessions start with `--no-daemon`, so their hooks run in the session's own process. Their status comes from what Codex reports to the terminal, so it works even before you trust the hooks.
+- **Gemini:** hooks go into `~/.gemini/settings.json`.
+
+Bubblegum starts each CLI through your login shell, so your `~/.zshrc` setup applies.
+
+</details>
 
 ## Keyboard shortcuts
 
-| Shortcut | Action |
-| --- | --- |
-| ⌘T | New session (project, quick or recent) |
-| ⌘O / ⌘N | Open project… / Quick session |
-| ⇧⌘T | New terminal session (project, quick or recent) |
-| ⌘K | Quick switcher |
-| ⌘F | Search sessions |
-| ⌘1 … ⌘9 | Select one of the first nine sessions, archived ones skipped (or open a recent project in the New session sheet). Hold ⌘ to see the numbers on the sidebar rows |
-| ⇧⌘] / ⇧⌘[ | Next / previous session |
-| ⌘R | Rename |
-| ⇧⌘A | Archive / unarchive |
-| ⇧⌘E | Export session as Markdown |
-| ⌘+ / ⌘− / ⌘0 | Terminal font size |
-| ⌘, | Settings |
+| Sessions | | Navigation | |
+| --- | --- | --- | --- |
+| New session | <kbd>⌘</kbd> <kbd>T</kbd> | Quick switcher | <kbd>⌘</kbd> <kbd>K</kbd> |
+| New terminal session | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>T</kbd> | Search sessions | <kbd>⌘</kbd> <kbd>F</kbd> |
+| Open project… / Quick session | <kbd>⌘</kbd> <kbd>O</kbd> / <kbd>⌘</kbd> <kbd>N</kbd> | Jump to session 1–9 | <kbd>⌘</kbd> <kbd>1</kbd> … <kbd>9</kbd> |
+| Rename | <kbd>⌘</kbd> <kbd>R</kbd> | Next / previous session | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>]</kbd> / <kbd>[</kbd> |
+| Archive / unarchive | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> | Terminal font size | <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> |
+| Export as Markdown | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>E</kbd> | Settings | <kbd>⌘</kbd> <kbd>,</kbd> |
+
+Hold <kbd>⌘</kbd> to see the numbers on the sidebar rows (archived sessions are skipped).
 
 ## Your data
 
-- Bubblegum keeps its session list in `~/Library/Application Support/Bubblegum/` (`sessions.json`, `recents.json`). If `sessions.json` can't be read, it is copied to `sessions.json.unreadable-<date>` before being replaced, so nothing is lost.
-- Conversations are stored by Claude Code itself in `~/.claude/projects/`; Bubblegum only reads them (to resume,
-  show the model, and export). Deleting a session in Bubblegum never deletes Claude's transcript.
-- Uninstall: delete the app and that folder, and remove the `Bubblegum/hook.sh` entries from `~/.claude/settings.json`.
+Bubblegum keeps its session list in `~/Library/Application Support/Bubblegum/`. Conversations stay where each CLI
+keeps them (for Claude Code, `~/.claude/projects/`). Bubblegum only reads them, to resume, show the model and export;
+deleting a session never deletes its transcript.
+
+To uninstall, delete the app and that folder, and remove the `Bubblegum/hook.sh` entries from `~/.claude/settings.json`
+(and from Codex's and Gemini's hook files, if you use them).
+
+Building from source? See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ---
 
-## Development
+<p align="center">
+  <b>If Bubblegum saves you some tab-switching, a star helps other people find it.</b>
+  <br><br>
+  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal"><img alt="Star Bubblegum on GitHub" src="https://img.shields.io/github/stars/Bubblegum-sh/bubblegum-terminal?style=social"></a>
+</p>
 
-### Build and run
-
-Requires Xcode 15+ installed (SwiftUI's macros ship with Xcode, not with the Command Line Tools alone).
-
-```sh
-scripts/run.sh                  # debug build of the .app, then launch it (use this rather than Run in Xcode)
-scripts/test.sh                 # unit tests
-scripts/build-app.sh            # → build/Bubblegum.app (release, universal, ad-hoc signed)
-scripts/make-dmg.sh             # → build/Bubblegum-<version>.dmg and build/Bubblegum.dmg (+ .sha256)
-```
-
-Run the app as a bundle (`scripts/run.sh`), not with Xcode's Run button: Xcode launches the bare
-SwiftPM executable, which has no Info.plist or asset catalog, so menus and controls fall back to system
-blue instead of the brand pink, and notifications are unavailable. (macOS also uses the user's own accent
-colour when one is picked in System Settings › Appearance; with Multicolor, the default, apps get theirs.)
-
-The scripts set `DEVELOPER_DIR` to `/Applications/Xcode.app` automatically if `xcode-select`
-points at the Command Line Tools. For an Xcode project: `xcodegen generate` (uses `project.yml`).
-
-The version lives in `Sources/BubblegumCore/AppVersion.swift` (and `Resources/Info.plist`; a test keeps them in sync).
-
-### Layout
-
-| Path | What |
-| --- | --- |
-| `Sources/BubblegumCore` | UI-free logic: `Session`/statuses, hook installer + settings merge, hook event parsing and status reducer, event folder watcher, sidebar grouping/search, recent projects, transcript reading/export, launch command, persistence |
-| `Sources/Bubblegum/Services` | `SessionStore` (source of truth), `TerminalRegistry` (one cached terminal per session), `Notifier`, `AppSettings` |
-| `Sources/Bubblegum/Views` | Sidebar, rows, detail header + terminal host, quick switcher, new session sheet, settings, hook sheet |
-| `Sources/Bubblegum/Theme` | Dark/light design tokens (spec §8) — views never use raw hex |
-| `Resources` | `Info.plist`, `Assets.xcassets` (AppIcon generated by `scripts/make-icon.swift`, AccentColor) |
-
-### Files on disk
-
-- `~/Library/Application Support/Bubblegum/sessions.json` — sessions (atomic writes)
-- `~/Library/Application Support/Bubblegum/recents.json` — recent projects
-- `~/Library/Application Support/Bubblegum/hook.sh` — hook script (no-op unless `BUBBLEGUM_SESSION_ID` is set)
-- `~/Library/Application Support/Bubblegum/events/` — transient hook events
-- `~/.claude/settings.json` — hook entries merged in on "Install hooks"; backed up to `settings.json.bubblegum-backup` first
-
-### Development aids (debug builds)
-
-- `BUBBLEGUM_SUPPORT_DIR=/some/dir` uses another folder for sessions/events instead of Application Support;
-  "Install hooks" then writes to `/some/dir/claude/settings.json` (or `BUBBLEGUM_CLAUDE_DIR`), never the real `~/.claude`.
-- `BUBBLEGUM_SNAPSHOT=/tmp/shot BUBBLEGUM_SNAPSHOT_STEPS=main,switcher,clear,search,rename,info,light` renders window snapshots, then quits.
-
-## License
-
-[MIT](LICENSE) © 2026 Eugene Safronov.
-
-Bubblegum uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT); its license is in its repository.
+<p align="center">
+  <sub><a href="LICENSE">MIT</a> © 2026 Eugene Safronov · Built on <a href="https://github.com/migueldeicaza/SwiftTerm">SwiftTerm</a> (MIT)</sub>
+</p>
