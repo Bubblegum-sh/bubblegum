@@ -75,6 +75,8 @@ final class SessionStore: ObservableObject {
     let paths: AppPaths
     let settings: AppSettings
     let providers: ProviderDetector
+    /// BUB-26: the GitHub star prompt.
+    let starPrompt: StarPromptController
     private let installer: HookInstaller
     private var providerObservers: Set<AnyCancellable> = []
     private var watcher: HookEventWatcher?
@@ -85,10 +87,11 @@ final class SessionStore: ObservableObject {
     /// The last foreground process group seen per terminal session, and what it runs.
     private var foregroundSeen: [UUID: (pid: pid_t, command: ForegroundProcess.Command?)] = [:]
 
-    init(paths: AppPaths = .standard, settings: AppSettings, providers: ProviderDetector) {
+    init(paths: AppPaths = .standard, settings: AppSettings, providers: ProviderDetector, starPrompt: StarPromptController) {
         self.paths = paths
         self.settings = settings
         self.providers = providers
+        self.starPrompt = starPrompt
         self.installer = HookInstaller(paths: paths)
         LegacyMigration.run(paths: paths) // from "Flamingo" / "Terminal Flamingo": data folder + hook paths
         installer.updateScriptIfOutdated()
@@ -782,6 +785,7 @@ final class SessionStore: ObservableObject {
     // MARK: App activation / unread
 
     func appDidBecomeActive() {
+        starPrompt.appWasActive()
         if let id = selectedId { markRead(id) }
         git.refresh()
     }
@@ -838,10 +842,12 @@ final class SessionStore: ObservableObject {
                 if event.agent == .codex, let cwd = event.cwd,
                    (cwd as NSString).standardizingPath != (s.directory as NSString).standardizingPath { continue }
             }
+            let before = s.status
             let alert = SessionReducer.apply(event, to: &s, isFocused: isFocused(s.id))
             sessions[i] = s
             changed = true
             if let alert { notifier.post(alert) }
+            if StarPrompt.isFinishedTurn(from: before, to: s.status) { turnFinished() }
             if s.id == selectedId { git.refresh() } // Claude may have committed or switched branches
         }
         if changed { persist() }
@@ -862,10 +868,19 @@ final class SessionStore: ObservableObject {
             let claimed = Set(sessions.filter { $0.id != id }.compactMap(\.providerSessionId))
             s.providerSessionId = CodexSessions.find(directory: s.directory, launchedAt: launched, excluding: claimed, paths: paths)
         }
-        guard s != session(id) else { return }
+        guard let before = session(id), s != before else { return }
         mutate(id) { $0 = s }
         if let alert { notifier.post(alert) }
         if alert != nil || status.state == .done { persist() }
+        if StarPrompt.isFinishedTurn(from: before.status, to: s.status) { turnFinished() }
+    }
+
+    /// BUB-26: a turn finished; the star prompt may appear, but not over a sheet, dialog or popover.
+    private func turnFinished() {
+        let blocked = showNewSession || showQuickSwitcher || showHookSheet || groupSheet != nil
+            || confirmDeleteGroupId != nil || confirmRestartId != nil || confirmDeleteId != nil
+            || errorMessage != nil || infoSessionId != nil
+        starPrompt.turnFinished(blocked: blocked)
     }
 
     private func processExited(_ id: UUID, exitCode: Int32?) {

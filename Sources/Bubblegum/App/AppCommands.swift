@@ -5,6 +5,7 @@ import SwiftUI
 struct AppCommands: Commands {
     @ObservedObject var store: SessionStore
     @ObservedObject var settings: AppSettings
+    let starPrompt: StarPromptController
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -59,6 +60,11 @@ struct AppCommands: Commands {
                 Button("Session \(n)") { store.selectVisible(index: n - 1) }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command)
             }
+        }
+
+        CommandGroup(after: .help) {
+            Divider()
+            Button("Star Bubblegum on GitHub…") { starPrompt.openGitHub() }
         }
 
         CommandGroup(before: .toolbar) {

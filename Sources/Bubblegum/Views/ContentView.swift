@@ -25,6 +25,8 @@ struct ContentView: View {
                         .id(s.id)
                 }
             }
+            // BUB-26: non-modal, under any sheet that opens while it shows.
+            StarPromptView()
             if store.showQuickSwitcher {
                 QuickSwitcherView()
                     .transition(.opacity)
