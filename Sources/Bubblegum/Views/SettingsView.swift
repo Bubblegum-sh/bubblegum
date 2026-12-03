@@ -6,6 +6,7 @@ import BubblegumCore
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var providers: ProviderDetector
+    @EnvironmentObject private var starPrompt: StarPromptController
     private let labelWidth: CGFloat = 132
 
     var body: some View {
@@ -57,6 +58,10 @@ struct SettingsView: View {
             Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
 
             ProvidersSection()
+
+            Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
+
+            footer(theme)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 22)
@@ -124,6 +129,26 @@ struct SettingsView: View {
             }
         }
         .onDisappear { settings.quickFolderMissing = false }
+    }
+
+    /// BUB-26: the version, and a link to star the repo on GitHub.
+    private func footer(_ theme: Theme) -> some View {
+        HStack(spacing: 10) {
+            (Text("Bubblegum ") + Text(AppVersion.version).font(.system(size: 12, design: .monospaced)))
+                .font(.system(size: 12))
+                .foregroundStyle(theme.text2)
+                .textSelection(.enabled)
+            Spacer()
+            Button { starPrompt.openGitHub() } label: {
+                Label("Star on GitHub", systemImage: "star")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.accentTextC)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+            .help(StarPrompt.repositoryURL.absoluteString)
+        }
     }
 
     private func stepButton(_ title: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {

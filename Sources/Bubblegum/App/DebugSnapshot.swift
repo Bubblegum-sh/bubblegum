@@ -32,6 +32,8 @@ enum DebugSnapshot {
                     try? "renaming=\(store.renamingId == store.selectedId) \(r.map { String(describing: type(of: $0)) } ?? "nil")\(field)"
                         .write(toFile: "\(prefix)-responder-\(UUID().uuidString.prefix(4)).txt", atomically: true, encoding: .utf8)
                 case "hints": store.shortcutHintsVisible = true
+                case "starprompt": store.starPrompt.debugShow(.prompt)
+                case "starthanks": store.starPrompt.debugShow(.thanks)
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
                 case "terminal":

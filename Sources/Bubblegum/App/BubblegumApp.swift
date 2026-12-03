@@ -11,12 +11,13 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.store)
                 .environmentObject(appDelegate.settings)
                 .environmentObject(appDelegate.providers)
+                .environmentObject(appDelegate.starPrompt)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
         .commands {
-            AppCommands(store: appDelegate.store, settings: appDelegate.settings)
+            AppCommands(store: appDelegate.store, settings: appDelegate.settings, starPrompt: appDelegate.starPrompt)
         }
 
         Settings {
@@ -24,6 +25,7 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.settings)
                 .environmentObject(appDelegate.providers)
                 .environmentObject(appDelegate.store)
+                .environmentObject(appDelegate.starPrompt)
         }
         .windowResizability(.contentSize)
     }
@@ -33,7 +35,8 @@ struct BubblegumApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = AppSettings()
     let providers = ProviderDetector()
-    lazy var store = SessionStore(settings: settings, providers: providers)
+    let starPrompt = StarPromptController()
+    lazy var store = SessionStore(settings: settings, providers: providers, starPrompt: starPrompt)
     private var keyMonitor: Any?
     private lazy var shortcutHints = ShortcutHintsController(store: store)
 
@@ -48,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         settings.applyAppAppearance()
         store.start()
+        starPrompt.appWasActive()
         shortcutHints.start()
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
