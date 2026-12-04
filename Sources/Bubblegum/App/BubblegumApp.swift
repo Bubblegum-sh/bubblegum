@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcutHints.start()
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
-        DebugSnapshot.runIfRequested(store: store, settings: settings)
+        DebugSnapshot.runIfRequested(store: store, settings: settings, dictation: dictation)
         #endif
 
         // ⌘= is the unshifted key for ⌘+ on most layouts; treat it as "Bigger".

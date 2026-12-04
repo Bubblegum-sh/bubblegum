@@ -1,11 +1,45 @@
 import SwiftUI
 import BubblegumCore
 
-/// P-1: Theme, Font size and the Quick session folder, with a live terminal preview, and
-/// Providers (BUB-10). Applies immediately (P-2).
+/// Settings, in toolbar tabs (BUB-34): General · Providers · Dictation. Applies immediately (P-2).
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var providers: ProviderDetector
+
+    var body: some View {
+        let theme = settings.theme
+        TabView(selection: $settings.settingsTab) {
+            GeneralSettingsPane()
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
+            settingsPane { ProvidersSection() }
+                .tabItem { Label("Providers", systemImage: "terminal") }
+                .tag(SettingsTab.providers)
+            settingsPane { DictationSettingsPane() }
+                .tabItem { Label("Dictation", systemImage: "mic") }
+                .tag(SettingsTab.dictation)
+        }
+        .frame(width: 560)
+        .onAppear { providers.refresh() }
+        .background(theme.windowC)
+        .foregroundStyle(theme.text1)
+        .tint(theme.accentFillC)
+        .environment(\.theme, theme)
+        .preferredColorScheme(theme.isDark ? .dark : .light)
+    }
+
+    private func settingsPane<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .frame(width: 560, alignment: .topLeading)
+            .background(settings.theme.windowC)
+    }
+}
+
+/// P-1: Theme, Font size and the Quick session folder, with a live terminal preview.
+private struct GeneralSettingsPane: View {
+    @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var starPrompt: StarPromptController
     private let labelWidth: CGFloat = 132
 
@@ -57,21 +91,12 @@ struct SettingsView: View {
 
             Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
 
-            ProvidersSection()
-
-            Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
-
             footer(theme)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 22)
         .frame(width: 560)
-        .onAppear { providers.refresh() }
         .background(theme.windowC)
-        .foregroundStyle(theme.text1)
-        .tint(theme.accentFillC)
-        .environment(\.theme, theme)
-        .preferredColorScheme(theme.isDark ? .dark : .light)
     }
 
     /// BUB-11: where Quick sessions (⌘N) start. Highlighted when a Quick session couldn't
