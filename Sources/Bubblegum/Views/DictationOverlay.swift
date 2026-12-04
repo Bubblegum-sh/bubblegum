@@ -110,7 +110,8 @@ struct DictationInlineLayer: View {
     }
 }
 
-/// The pink pill: idle `🎙 ⌥Space`, listening `■ Insert`.
+/// The pill at the end of the prompt line: `🎙 ⌥Space`. While listening the mic is filled;
+/// the panel (or the plate) carries Insert, so there is only one Insert on screen.
 private struct MicPill: View {
     let listening: Bool
     let height: CGFloat
@@ -121,25 +122,20 @@ private struct MicPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if listening {
-                    RoundedRectangle(cornerRadius: 2).fill(theme.shortcutBadgeOnAccentC).frame(width: 8, height: 8)
-                    Text("Insert").foregroundStyle(theme.shortcutBadgeOnAccentC)
-                } else {
-                    Image(systemName: "mic").foregroundStyle(theme.accentTextC)
-                    Text("⌥Space").foregroundStyle(theme.text3)
-                }
+                Image(systemName: listening ? "mic.fill" : "mic").foregroundStyle(theme.accentTextC)
+                Text("⌥Space").foregroundStyle(theme.text3)
             }
             .font(.system(size: 11, weight: .semibold))
             .padding(.leading, 8)
             .padding(.trailing, 9)
             .frame(height: height)
-            .background(Capsule().fill(listening ? theme.accentC : (hover ? theme.text3.opacity(0.18) : theme.terminalC)))
-            .overlay(Capsule().stroke(listening ? .clear : theme.accentTextC, lineWidth: 1))
+            .background(Capsule().fill(hover ? theme.text3.opacity(0.18) : theme.terminalC))
+            .overlay(Capsule().stroke(theme.accentTextC, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(listening ? "Stop and insert" : "Dictate (⌥Space)")
+        .help(listening ? "Stop and insert (⌥Space)" : "Dictate (⌥Space)")
         .accessibilityLabel(listening ? "Stop and insert dictation" : "Dictate")
         .accessibilityAddTraits(listening ? [.isSelected] : [])
     }
