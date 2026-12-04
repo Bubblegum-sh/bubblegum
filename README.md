@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal/releases"><img alt="Release v0.5.0-alpha" src="https://img.shields.io/badge/release-v0.5.0--alpha-E30066"></a>
+  <a href="https://github.com/Bubblegum-sh/bubblegum/releases"><img alt="Release v0.5.0-alpha" src="https://img.shields.io/badge/release-v0.5.0--alpha-E30066"></a>
   <img alt="macOS 14+ · Apple Silicon & Intel" src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-E30066">
   <img alt="Built with Swift · SwiftUI" src="https://img.shields.io/badge/built%20with-Swift%20%C2%B7%20SwiftUI-E30066">
   <img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-E30066">
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal/releases/latest/download/Bubblegum.dmg"><img src="docs/download.svg" height="48" alt="Download for Mac"></a>
+  <a href="https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg"><img src="docs/download.svg" height="48" alt="Download for Mac"></a>
   &nbsp;
   <a href="https://bubblegum.sh"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/website-dark.svg">
@@ -70,7 +70,7 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 
 ## Install
 
-1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum-terminal/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
+1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
 2. When Bubblegum asks, click **Install hooks**, so it can see when an agent is working, needs you, or is done.
 
 You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
@@ -122,7 +122,7 @@ Building from source? See [DEVELOPMENT.md](DEVELOPMENT.md).
 <p align="center">
   <b>If Bubblegum saves you some tab-switching, a star helps other people find it.</b>
   <br><br>
-  <a href="https://github.com/Bubblegum-sh/bubblegum-terminal"><img alt="Star Bubblegum on GitHub" src="https://img.shields.io/badge/%E2%98%85-Star%20on%20GitHub-E30066"></a>
+  <a href="https://github.com/Bubblegum-sh/bubblegum"><img alt="Star Bubblegum on GitHub" src="https://img.shields.io/badge/%E2%98%85-Star%20on%20GitHub-E30066"></a>
 </p>
 
 <p align="center">

@@ -52,7 +52,7 @@ public struct StarPromptState: Codable, Equatable, Sendable {
 }
 
 public enum StarPrompt {
-    public static let repositoryURL = URL(string: "https://github.com/Bubblegum-sh/bubblegum-terminal")!
+    public static let repositoryURL = URL(string: "https://github.com/Bubblegum-sh/bubblegum")!
     public static let minActiveDays = 3
     public static let minFinishedTurns = 10
     public static let laterInterval: TimeInterval = 30 * 24 * 60 * 60
