@@ -4,7 +4,7 @@ import BubblegumCore
 // BUB-34: dictation in the terminal. Laid over the terminal view in its own coordinates
 // (top-left origin, one cell = `cursor.cell`), so it follows every TUI redraw.
 
-/// Over the terminal: the mic in the right margin beside the prompt line, live text at the
+/// Over the terminal: the mic (on the agent's status line, else in the right margin), live text at the
 /// cursor and the plate above it.
 struct DictationInlineLayer: View {
     let sessionId: UUID
@@ -46,14 +46,18 @@ struct DictationInlineLayer: View {
 
     // MARK: Mic pill
 
-    /// Centred in the right margin, outside the text columns, so typed text never runs
-    /// under it however long the prompt gets.
+    /// At the right end of the agent's status line when it's free (re-checked every frame),
+    /// else centred in the right margin beside the prompt line. Either way typed text never
+    /// runs under it.
     private func pill(_ c: TerminalCursor, width: CGFloat) -> some View {
-        let centerX = width + SessionDetailView.terminalInset / 2
+        let gridRight = min(width, CGFloat(c.cols) * c.cell.width)
+        let centerX = c.micRow != nil ? gridRight - c.cell.width - MicButtonMetrics.size / 2
+                                      : width + SessionDetailView.terminalInset / 2
+        let row = CGFloat(c.micRow ?? c.row)
         return MicPill(listening: dictation.isListening) { dictation.micPillClicked() }
             .fixedSize()
             .alignmentGuide(.leading) { d in d.width / 2 - centerX }
-            .alignmentGuide(.top) { d in d.height / 2 - (CGFloat(c.row) + 0.5) * c.cell.height }
+            .alignmentGuide(.top) { d in d.height / 2 - (row + 0.5) * c.cell.height }
     }
 
     // MARK: Live text
@@ -111,10 +115,14 @@ struct DictationInlineLayer: View {
     }
 }
 
-/// The round mic beside the prompt line: outline when idle, filled while listening. ⌥Space is
+/// The round dictation mic: outline when idle, filled while listening. ⌥Space is
 /// in its tooltip; Insert lives in the panel (or the plate).
-private struct MicPill: View {
+enum MicButtonMetrics {
     static let size: CGFloat = 18
+}
+
+private struct MicPill: View {
+    static let size = MicButtonMetrics.size
     let listening: Bool
     let action: () -> Void
     @Environment(\.theme) private var theme

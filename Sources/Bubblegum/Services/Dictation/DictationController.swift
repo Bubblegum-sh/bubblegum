@@ -16,6 +16,8 @@ struct TerminalCursor: Equatable {
     var inPrompt: Bool
     /// First input column of the prompt line (after the marker and its space).
     var inputCol: Int
+    /// The agent's status line under its input box, when its right end is free for the mic.
+    var micRow: Int?
 
     var caret: CGPoint { CGPoint(x: CGFloat(col) * cell.width, y: CGFloat(row) * cell.height) }
 }
@@ -420,7 +422,9 @@ final class DictationController: ObservableObject {
         let line = snap.rows[row].text
         let marker = PromptLine.markerColumn(in: line)
         let inPrompt = PromptLine.isPrompt(line, cursorColumn: snap.cursorColumn)
+        let micCells = Int((MicButtonMetrics.size / max(cell.width, 1)).rounded(.up)) + 2
+        let micRow = inPrompt ? PromptLine.statusRow(below: row, rows: snap.rows.map(\.text), cols: cols, freeCells: micCells) : nil
         return TerminalCursor(row: row, col: snap.cursorColumn, rows: rows, cols: cols, cell: cell,
-                              inPrompt: inPrompt, inputCol: min((marker ?? 0) + 2, cols - 1))
+                              inPrompt: inPrompt, inputCol: min((marker ?? 0) + 2, cols - 1), micRow: micRow)
     }
 }
