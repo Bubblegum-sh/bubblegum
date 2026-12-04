@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bubblegum-sh/bubblegum/releases"><img alt="Release v0.5.0-alpha" src="https://img.shields.io/badge/release-v0.5.0--alpha-E30066"></a>
+  <a href="https://github.com/Bubblegum-sh/bubblegum/releases"><img alt="Release v0.6.0-alpha" src="https://img.shields.io/badge/release-v0.6.0--alpha-E30066"></a>
   <img alt="macOS 14+ · Apple Silicon & Intel" src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-E30066">
   <img alt="Built with Swift · SwiftUI" src="https://img.shields.io/badge/built%20with-Swift%20%C2%B7%20SwiftUI-E30066">
   <img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-E30066">
@@ -64,6 +64,7 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 
 1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
 2. When Bubblegum asks, click **Install hooks**, so it can see when an agent is working, needs you, or is done.
+3. The first time you dictate (<kbd>⌥</kbd> <kbd>Space</kbd>), allow **Microphone** and **Speech Recognition** access.
 
 You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
 [Gemini CLI](https://www.geminicli.com/docs/get-started/installation) installed and working in your terminal (on your PATH).
