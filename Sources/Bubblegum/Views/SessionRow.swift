@@ -63,6 +63,12 @@ struct SessionRow: View {
             RoundedRectangle(cornerRadius: 8)
                 .fill(isSelected ? theme.selectedRowC : (hover ? theme.elevatedC.opacity(0.5) : .clear))
         )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(selectedBorder.color, lineWidth: selectedBorder.width)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.accentC, lineWidth: 2).opacity(rowFocused ? 1 : 0))
         .opacity(rowOpacity)
         .onHover { hover = $0 }
@@ -71,6 +77,14 @@ struct SessionRow: View {
     }
 
     private var showsMenu: Bool { hover || menuFocused || Self.debugAlwaysShowsMenu }
+
+    /// BUB-28: the selected row's inset border, in its group's colour (gray when ungrouped).
+    /// Read from the store, so recolouring or moving the session updates it at once.
+    /// While the ⌘ hints show (BUB-24), the pink hint border takes over.
+    private var selectedBorder: (color: Color, width: CGFloat) {
+        if showsShortcutHints { return (theme.accentC, 1.5) }
+        return (theme.groupC(store.group(session.groupId)?.color ?? .gray), 1)
+    }
 
     #if DEBUG
     /// `BUBBLEGUM_SHOW_ROW_MENUS=1`: the "…" stays visible for snapshots (no real hover there);
