@@ -11,6 +11,14 @@ public enum DictationShortcutMode: String, CaseIterable, Sendable {
     case toggle
 }
 
+/// Where the words show while listening.
+public enum DictationLiveText: String, CaseIterable, Sendable {
+    /// A floating panel over the bottom of the terminal.
+    case panel
+    /// At the terminal cursor, in the prompt line (the panel when the cursor isn't on one).
+    case cursor
+}
+
 /// What happens to the text once dictation stops.
 public enum DictationAfter: String, CaseIterable, Sendable {
     /// Text goes into the prompt; the user reviews it and presses ⏎.

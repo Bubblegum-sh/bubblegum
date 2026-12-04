@@ -51,7 +51,7 @@ The version lives in `Sources/BubblegumCore/AppVersion.swift` (and `Resources/In
   snapshots, then quits. See `Sources/Bubblegum/App/DebugSnapshot.swift` for every step. Pass the variables with
   `open -n -W --env NAME=value build/Bubblegum.app`.
   Dictation states render without the microphone: `settingsdictation`, `dicoff` (mic pill), `diclisten`, `dicoffer`,
-  `dicdownload`, `dicdenied`, `dicinserted`. The pill and inline text need the cursor on a prompt line, e.g.
+  `dicdownload`, `dicdenied`, `dicinserted`, `dicru` (Russian sample with code words); `dicpanel` / `diccursor` pick where words show. The pill and inline text need the cursor on a prompt line, e.g.
   `terminal,closegroupsheet,type=PS1='> ',diclisten`.
 
 ## Signing

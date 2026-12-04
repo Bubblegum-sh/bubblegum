@@ -70,6 +70,10 @@ final class AppSettings: ObservableObject {
     @Published var dictationCodeWords: Bool {
         didSet { defaults.set(dictationCodeWords, forKey: Keys.dictationCodeWords) }
     }
+    /// Where words show while listening: the panel (default) or at the cursor.
+    @Published var dictationLiveText: DictationLiveText {
+        didSet { defaults.set(dictationLiveText.rawValue, forKey: Keys.dictationLiveText) }
+    }
     @Published var dictationAfter: DictationAfter {
         didSet { defaults.set(dictationAfter.rawValue, forKey: Keys.dictationAfter) }
     }
@@ -121,6 +125,7 @@ final class AppSettings: ObservableObject {
         static let dictationShortcutMode = "dictationShortcutMode"
         static let dictationCodeWords = "dictationCodeWords"
         static let dictationAfter = "dictationAfter"
+        static let dictationLiveText = "dictationLiveText"
         static let dictationLanguage = "dictationLanguage"
     }
 
@@ -136,6 +141,7 @@ final class AppSettings: ObservableObject {
         dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true
         dictationShortcutMode = DictationShortcutMode(rawValue: defaults.string(forKey: Keys.dictationShortcutMode) ?? "") ?? .hold
         dictationCodeWords = defaults.object(forKey: Keys.dictationCodeWords) as? Bool ?? true
+        dictationLiveText = DictationLiveText(rawValue: defaults.string(forKey: Keys.dictationLiveText) ?? "") ?? .panel
         dictationAfter = DictationAfter(rawValue: defaults.string(forKey: Keys.dictationAfter) ?? "") ?? .insert
         dictationLanguage = defaults.string(forKey: Keys.dictationLanguage) ?? Self.defaultDictationLanguage
     }

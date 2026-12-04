@@ -123,6 +123,10 @@ enum DebugSnapshot {
                 case "dicdenied": dictation.debugShow(.denied(.microphone))
                 case "dicinserted": dictation.debugShow(.idle, final: "refactor useEffect in SessionList and move it into a separate service")
                 case "dicoff": dictation.debugShow(.idle)
+                case "dicpanel", "diccursor": settings.dictationLiveText = step == "dicpanel" ? .panel : .cursor
+                case "dicru":
+                    dictation.debugShow(.listening, final: "сделай рефакторинг useEffect в компоненте SessionList и вынеси подписку на хуки",
+                                        volatile: "в отдельный сервис")
                 case _ where step.hasPrefix("type="):
                     // Types a line into the selected terminal (no commas: they separate steps).
                     // Return goes separately: sent with the text, TUIs like Codex take it as part of a paste.

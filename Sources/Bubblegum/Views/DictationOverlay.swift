@@ -37,6 +37,7 @@ struct DictationInlineLayer: View {
     }
 
     private var showsInline: Bool {
+        guard settings.dictationLiveText == .cursor else { return false }
         switch dictation.phase {
         case .starting, .listening, .finishing: return true
         default: return false
@@ -190,17 +191,15 @@ private struct LanguageChip: View {
             Divider()
             Button("Other languages…") { dictation.showLanguages() }
         } label: {
-            HStack(spacing: 4) {
-                Text(lang?.shortCode ?? "—")
-                if !compact { Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(theme.text2) }
-            }
+            (Text(lang?.shortCode ?? "—").foregroundColor(theme.text1)
+             + Text(compact ? "" : "  \(Image(systemName: "chevron.down"))").font(.system(size: 8, weight: .bold)).foregroundColor(theme.text2))
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(theme.text1)
-            .padding(.horizontal, compact ? 6 : 7)
+            .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Capsule().fill(theme.elevatedC))
+            .background(Capsule().fill(compact ? theme.elevatedC : .clear))
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Change language")
@@ -213,6 +212,7 @@ private struct LanguageChip: View {
 /// Floating panel over the bottom of the terminal.
 struct DictationPanelLayer: View {
     @EnvironmentObject private var dictation: DictationController
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -239,7 +239,7 @@ struct DictationPanelLayer: View {
     private var showsPanel: Bool {
         switch dictation.phase {
         case .idle: return false
-        case .starting, .listening, .finishing: return !inPrompt
+        case .starting, .listening, .finishing: return settings.dictationLiveText == .panel || !inPrompt
         default: return true
         }
     }
@@ -317,18 +317,44 @@ struct DictationPanelLayer: View {
         }
     }
 
+    /// Heard words: finished ones in the text colour with code words as pink monospace chips,
+    /// the still-changing tail in grey, then the caret.
     private var transcriptText: some View {
         let t = dictation.transcript
-        let finalPart = Text(t.final).foregroundColor(theme.text1)
-        let gap = Text(t.final.isEmpty || t.volatile.isEmpty ? "" : " ")
-        let volatilePart = Text(t.volatile).foregroundColor(theme.text3).underline(true, pattern: .dot, color: theme.text3)
-        let placeholder = Text(t.isEmpty ? "Speak now…" : "").foregroundColor(theme.text3)
-        return (finalPart + gap + volatilePart + placeholder)
+        var text = styled(t.final, volatile: false)
+        if !t.final.isEmpty && !t.volatile.isEmpty { text += AttributedString(" ") }
+        text += styled(t.volatile, volatile: true)
+        if t.isEmpty {
+            var placeholder = AttributedString("Speak now…")
+            placeholder.foregroundColor = theme.text3
+            text = placeholder
+        }
+        var caret = AttributedString("\u{258F}")
+        caret.foregroundColor = theme.accentC
+        text += caret
+        return Text(text)
             .font(.system(size: 16))
-            .lineSpacing(4)
+            .lineSpacing(6)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .accessibilityLabel(t.isEmpty ? "Nothing heard yet" : t.full)
+    }
+
+    private func styled(_ s: String, volatile: Bool) -> AttributedString {
+        var out = AttributedString()
+        for (i, word) in s.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+            if i > 0 { out += AttributedString(" ") }
+            let core = word.trimmingCharacters(in: .punctuationCharacters)
+            var piece = AttributedString(word)
+            piece.foregroundColor = volatile ? theme.text3 : theme.text1
+            if !volatile, !core.isEmpty, CodeWords.isCodeLike(core), let r = piece.range(of: core) {
+                piece[r].font = .system(size: 15, design: .monospaced)
+                piece[r].foregroundColor = theme.accentTextC
+                piece[r].backgroundColor = theme.accentC.opacity(theme.isDark ? 0.14 : 0.10)
+            }
+            out += piece
+        }
+        return out
     }
 
     private func offer(_ id: String) -> some View {

@@ -72,6 +72,15 @@ struct DictationSettingsPane: View {
                         .controlSize(.small)
                 }
 
+                row("Show words") {
+                    Picker("Show words", selection: $settings.dictationLiveText) {
+                        Text("In a panel").tag(DictationLiveText.panel)
+                        Text("At the cursor").tag(DictationLiveText.cursor)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
                 row("After dictating") {
                     Picker("After dictating", selection: $settings.dictationAfter) {
                         Text("Insert, I press ⏎").tag(DictationAfter.insert)
