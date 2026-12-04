@@ -19,10 +19,7 @@
 <p align="center">
   <a href="https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg"><img src="docs/download.svg" height="48" alt="Download for Mac"></a>
   &nbsp;
-  <a href="https://bubblegum.sh"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/website-dark.svg">
-    <img src="docs/website-light.svg" height="48" alt="bubblegum.sh">
-  </picture></a>
+  <a href="https://bubblegum.sh"><img src="docs/website.svg" height="48" alt="bubblegum.sh"></a>
 </p>
 
 <p align="center">
@@ -30,10 +27,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/statuses-dark.svg">
-    <img src="docs/statuses-light.svg" alt="Statuses: Working (agent is busy), Needs you (asks for permission), Your turn (answer is ready), Ended">
-  </picture>
+  <img src="docs/statuses.svg" alt="Statuses: Working (agent is busy), Needs you (asks for permission), Your turn (answer is ready), Ended">
 </p>
 
 ## Why Bubblegum
@@ -41,10 +35,7 @@
 Each session is a real terminal running `claude`, `codex` or `gemini` in a project folder. Bubblegum names it,
 shows its live status, tells you when an agent finishes or asks for permission, and keeps the list tidy.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg">
-  <img src="docs/features-light.svg" width="100%" alt="Many sessions, one window: each keeps running while you switch. Know who needs you: live status, notifications and a Dock badge. Claude, Codex, Gemini: finds the CLIs you have installed. Groups and quick switcher: coloured groups, ⌘K to jump. Git branch switcher in the toolbar. Local only: no account, no backend, no telemetry.">
-</picture>
+<img src="docs/features.svg" width="100%" alt="Many sessions, one window: each keeps running while you switch. Know who needs you: live status, notifications and a Dock badge. Claude, Codex, Gemini: finds the CLIs you have installed. Groups and quick switcher: coloured groups, ⌘K to jump. Git branch switcher in the toolbar. Local only: no account, no backend, no telemetry.">
 
 <details>
 <summary><b>All features</b></summary>
