@@ -754,6 +754,12 @@ final class SessionStore: ObservableObject {
 
     func focusTerminal() { terminalFocusRequest += 1 }
 
+    /// Opens Settings on `tab` (BUB-34: "Other languages…" opens the Dictation tab).
+    func openSettings(tab: SettingsTab) {
+        settings.settingsTab = tab
+        settingsOpenRequest += 1
+    }
+
     func toggleQuickSwitcher() {
         showNewSession = false
         showQuickSwitcher.toggle()

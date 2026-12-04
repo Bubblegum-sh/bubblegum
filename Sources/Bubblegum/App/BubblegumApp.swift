@@ -12,6 +12,8 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.settings)
                 .environmentObject(appDelegate.providers)
                 .environmentObject(appDelegate.starPrompt)
+                .environmentObject(appDelegate.dictation)
+                .environmentObject(appDelegate.dictation.languages)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
@@ -26,6 +28,8 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.providers)
                 .environmentObject(appDelegate.store)
                 .environmentObject(appDelegate.starPrompt)
+                .environmentObject(appDelegate.dictation)
+                .environmentObject(appDelegate.dictation.languages)
         }
         .windowResizability(.contentSize)
     }
@@ -37,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let providers = ProviderDetector()
     let starPrompt = StarPromptController()
     lazy var store = SessionStore(settings: settings, providers: providers, starPrompt: starPrompt)
+    /// BUB-34: dictation into the selected session.
+    lazy var dictation = DictationController(store: store, settings: settings)
     private var keyMonitor: Any?
     private lazy var shortcutHints = ShortcutHintsController(store: store)
 
@@ -51,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         settings.applyAppAppearance()
         store.start()
+        dictation.start()
         starPrompt.appWasActive()
         shortcutHints.start()
         NSApp.activate(ignoringOtherApps: true)
