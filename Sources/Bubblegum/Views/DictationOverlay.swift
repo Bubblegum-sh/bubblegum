@@ -4,7 +4,7 @@ import BubblegumCore
 // BUB-34: dictation in the terminal. Laid over the terminal view in its own coordinates
 // (top-left origin, one cell = `cursor.cell`), so it follows every TUI redraw.
 
-/// Over the terminal: the mic pill at the right end of the prompt line, live text at the
+/// Over the terminal: the mic in the right margin beside the prompt line, live text at the
 /// cursor and the plate above it.
 struct DictationInlineLayer: View {
     let sessionId: UUID
@@ -12,8 +12,8 @@ struct DictationInlineLayer: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
 
-    /// Cells kept free at the right of the prompt line for the pill.
-    static let pillCells = 12
+    /// Cells kept free at the right end of the prompt line by inline text.
+    static let rightCells = 1
 
     var body: some View {
         GeometryReader { geo in
@@ -46,19 +46,20 @@ struct DictationInlineLayer: View {
 
     // MARK: Mic pill
 
+    /// Centred in the right margin, outside the text columns, so typed text never runs
+    /// under it however long the prompt gets.
     private func pill(_ c: TerminalCursor, width: CGFloat) -> some View {
-        let right = min(width, CGFloat(c.cols) * c.cell.width) - c.cell.width
-        let height = max(c.cell.height + 6, 22)
-        return MicPill(listening: dictation.isListening, height: height) { dictation.micPillClicked() }
+        let centerX = width + SessionDetailView.terminalInset / 2
+        return MicPill(listening: dictation.isListening) { dictation.micPillClicked() }
             .fixedSize()
-            .alignmentGuide(.leading) { d in d.width - right }
+            .alignmentGuide(.leading) { d in d.width / 2 - centerX }
             .alignmentGuide(.top) { d in d.height / 2 - (CGFloat(c.row) + 0.5) * c.cell.height }
     }
 
     // MARK: Live text
 
     private func liveText(_ c: TerminalCursor, font: NSFont, width: CGFloat) -> some View {
-        let usable = min(c.cols, Int(width / max(c.cell.width, 1))) - Self.pillCells
+        let usable = min(c.cols, Int(width / max(c.cell.width, 1))) - Self.rightCells
         let lines = DictationLayout.wrap(final: dictation.transcript.final, volatile: dictation.transcript.volatile,
                                          firstLineCells: max(usable - c.col, 4), lineCells: max(usable - c.inputCol, 8))
         let available = max(c.rows - c.row, 1)
@@ -110,28 +111,24 @@ struct DictationInlineLayer: View {
     }
 }
 
-/// The pill at the end of the prompt line: `🎙 ⌥Space`. While listening the mic is filled;
-/// the panel (or the plate) carries Insert, so there is only one Insert on screen.
+/// The round mic beside the prompt line: outline when idle, filled while listening. ⌥Space is
+/// in its tooltip; Insert lives in the panel (or the plate).
 private struct MicPill: View {
+    static let size: CGFloat = 18
     let listening: Bool
-    let height: CGFloat
     let action: () -> Void
     @Environment(\.theme) private var theme
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: listening ? "mic.fill" : "mic").foregroundStyle(theme.accentTextC)
-                Text("⌥Space").foregroundStyle(theme.text3)
-            }
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.leading, 8)
-            .padding(.trailing, 9)
-            .frame(height: height)
-            .background(Capsule().fill(hover ? theme.text3.opacity(0.18) : theme.terminalC))
-            .overlay(Capsule().stroke(theme.accentTextC, lineWidth: 1))
-            .contentShape(Capsule())
+            Image(systemName: listening ? "mic.fill" : "mic")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(theme.accentTextC)
+                .frame(width: Self.size, height: Self.size)
+                .background(Circle().fill(hover ? theme.text3.opacity(0.18) : theme.terminalC))
+                .overlay(Circle().stroke(theme.accentTextC, lineWidth: 1))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

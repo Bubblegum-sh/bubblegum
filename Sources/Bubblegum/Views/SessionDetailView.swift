@@ -3,6 +3,10 @@ import SwiftUI
 import BubblegumCore
 
 struct SessionDetailView: View {
+    /// Space between the terminal text and the window on the left and right. The dictation
+    /// mic sits in the right one, so it never covers text.
+    static let terminalInset: CGFloat = 22
+
     @EnvironmentObject private var store: SessionStore
     @Environment(\.theme) private var theme
     @State private var branchOpen = false
@@ -27,7 +31,7 @@ struct SessionDetailView: View {
                     // BUB-34: mic pill and live dictation, in the terminal's own coordinates.
                     .overlay(alignment: .topLeading) { DictationInlineLayer(sessionId: s.id) }
                     .padding(.top, 18)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, Self.terminalInset)
                     .padding(.bottom, s.status == .ended ? 64 : 16)
                     .accessibilityLabel("Terminal")
 
