@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// BUB-34: dictation into the selected session.
     lazy var dictation = DictationController(store: store, settings: settings)
     private var keyMonitor: Any?
+    private var dictationMonitor: Any?
     private lazy var shortcutHints = ShortcutHintsController(store: store)
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -74,6 +75,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return event
         }
+        dictationMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            guard let self else { return event }
+            return self.handleDictationKey(event) ? nil : event
+        }
+    }
+
+    /// BUB-34: ⌥Space starts dictation (hold to talk, or press to start/stop) and Esc cancels
+    /// it, in the main window only, and not while a sheet or name field has the keyboard.
+    /// Returns whether the event was used.
+    private func handleDictationKey(_ event: NSEvent) -> Bool {
+        let space: UInt16 = 49, escape: UInt16 = 53
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control, .function])
+        switch event.type {
+        case .keyDown where event.keyCode == space && mods == .option:
+            guard settings.dictationEnabled, isMainWindow(event.window), !store.hasModalUI else { return false }
+            if !event.isARepeat { dictation.shortcutPressed() }
+            return true
+        case .keyDown where event.keyCode == escape && mods.isEmpty:
+            guard dictation.isActive, isMainWindow(event.window) else { return false }
+            dictation.cancel()
+            return true
+        case .keyUp where event.keyCode == space:
+            guard dictation.holding else { return false }
+            dictation.shortcutReleased()
+            return true
+        case .flagsChanged where !mods.contains(.option):
+            if dictation.holding { dictation.shortcutReleased() }
+            return false
+        default:
+            return false
+        }
+    }
+
+    private func isMainWindow(_ window: NSWindow?) -> Bool {
+        window?.toolbar?.identifier == WindowChrome.toolbarIdentifier
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

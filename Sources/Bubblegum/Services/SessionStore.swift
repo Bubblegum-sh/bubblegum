@@ -754,6 +754,12 @@ final class SessionStore: ObservableObject {
 
     func focusTerminal() { terminalFocusRequest += 1 }
 
+    /// A sheet, switcher or name field has the keyboard (BUB-34: ⌥Space is left to it).
+    var hasModalUI: Bool {
+        showNewSession || showQuickSwitcher || groupSheet != nil || confirmDeleteGroupId != nil
+            || renamingId != nil || renamingGroupId != nil || showHookSheet
+    }
+
     /// Opens Settings on `tab` (BUB-34: "Other languages…" opens the Dictation tab).
     func openSettings(tab: SettingsTab) {
         settings.settingsTab = tab

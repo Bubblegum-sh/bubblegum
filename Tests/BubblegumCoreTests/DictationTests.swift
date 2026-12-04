@@ -132,3 +132,33 @@ import Testing
         #expect(DictationShortcut.onRelease(mode: .toggle, active: true, heldFor: 2) == .none)
     }
 }
+
+@Suite struct DictationLayoutTests {
+    private func text(_ lines: [[DictationLayout.Run]]) -> [String] { lines.map { $0.map(\.text).joined() } }
+
+    @Test func firstLineStartsAtTheCursorThenWrapsAtTheInputColumn() {
+        let lines = DictationLayout.wrap(final: "make the build pass", volatile: "", firstLineCells: 9, lineCells: 12)
+        #expect(text(lines) == ["make the", "build pass"])
+    }
+
+    @Test func keepsFinalAndVolatileRunsApart() {
+        let lines = DictationLayout.wrap(final: "fix SessionList", volatile: "and hooks", firstLineCells: 40, lineCells: 40)
+        #expect(lines == [[.init("fix SessionList", .final), .init(" and hooks", .volatile)]])
+    }
+
+    @Test func breaksWordsLongerThanALine() {
+        let lines = DictationLayout.wrap(final: "abcdefghij", volatile: "", firstLineCells: 4, lineCells: 4)
+        #expect(text(lines) == ["abcd", "efgh", "ij"])
+    }
+
+    @Test func wideCharactersTakeTwoCells() {
+        #expect(DictationLayout.cells("日本") == 4)
+        #expect(DictationLayout.cells("abc") == 3)
+        let lines = DictationLayout.wrap(final: "日本語 テスト", volatile: "", firstLineCells: 6, lineCells: 6)
+        #expect(text(lines) == ["日本語", "テスト"])
+    }
+
+    @Test func emptyTextIsOneEmptyLine() {
+        #expect(DictationLayout.wrap(final: "", volatile: "", firstLineCells: 10, lineCells: 10) == [[]])
+    }
+}

@@ -236,3 +236,93 @@ public enum DictationShortcut {
         return heldFor < tapThreshold ? .none : .insert
     }
 }
+
+/// Lays dictated text out on the terminal grid: the first line starts at the cursor, the
+/// rest at the prompt's input column, each within the space left of the mic pill.
+public enum DictationLayout {
+    public enum Kind: Equatable, Sendable { case final, volatile }
+
+    public struct Run: Equatable, Sendable {
+        public var text: String
+        public var kind: Kind
+        public init(_ text: String, _ kind: Kind) {
+            self.text = text
+            self.kind = kind
+        }
+    }
+
+    /// Lines of runs. Wraps at spaces; a word longer than a line is broken. Widths are in
+    /// terminal cells (wide CJK and emoji take two).
+    public static func wrap(final: String, volatile: String, firstLineCells: Int, lineCells: Int) -> [[Run]] {
+        var words: [(String, Kind)] = []
+        for (text, kind) in [(final, Kind.final), (volatile, Kind.volatile)] {
+            for w in text.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }) { words.append((String(w), kind)) }
+        }
+        var lines: [[Run]] = [[]]
+        var used = 0
+        var capacity = max(firstLineCells, 1)
+        let rest = max(lineCells, 1)
+
+        func append(_ text: String, _ kind: Kind) {
+            if let last = lines[lines.count - 1].last, last.kind == kind {
+                lines[lines.count - 1][lines[lines.count - 1].count - 1].text += text
+            } else {
+                lines[lines.count - 1].append(Run(text, kind))
+            }
+            used += cells(text)
+        }
+        func newLine() {
+            lines.append([])
+            used = 0
+            capacity = rest
+        }
+
+        for (word, kind) in words {
+            let width = cells(word)
+            let space = used > 0 ? 1 : 0
+            if used + space + width <= capacity {
+                if space == 1 { append(" ", kind) }
+                append(word, kind)
+                continue
+            }
+            if width <= rest {
+                // Starts the next line (a first line too short for it is left as is).
+                if used > 0 || capacity < rest { newLine() }
+                append(word, kind)
+                continue
+            }
+            // Longer than a whole line: break it.
+            if used > 0 {
+                if used + 1 < capacity { append(" ", kind) } else { newLine() }
+            }
+            var chunk = ""
+            for ch in word {
+                if used + cells(String(chunk)) + cells(String(ch)) > capacity {
+                    if !chunk.isEmpty { append(chunk, kind) }
+                    chunk = ""
+                    newLine()
+                }
+                chunk.append(ch)
+            }
+            if !chunk.isEmpty { append(chunk, kind) }
+        }
+        return lines
+    }
+
+    /// Terminal cells taken by `text`.
+    public static func cells(_ text: String) -> Int {
+        text.reduce(0) { $0 + cellWidth($1) }
+    }
+
+    static func cellWidth(_ ch: Character) -> Int {
+        guard let s = ch.unicodeScalars.first else { return 0 }
+        if s.properties.isEmojiPresentation { return 2 }
+        switch s.value {
+        case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xA000...0xA4CF,
+             0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x20000...0x3FFFD:
+            return 2
+        default:
+            return 1
+        }
+    }
+}

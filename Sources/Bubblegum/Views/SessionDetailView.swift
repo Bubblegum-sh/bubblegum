@@ -24,6 +24,8 @@ struct SessionDetailView: View {
                         holdFocus: store.renamingId != nil || store.renamingGroupId != nil,
                         registry: store.terminals
                     )
+                    // BUB-34: mic pill and live dictation, in the terminal's own coordinates.
+                    .overlay(alignment: .topLeading) { DictationInlineLayer(sessionId: s.id) }
                     .padding(.top, 18)
                     .padding(.horizontal, 22)
                     .padding(.bottom, s.status == .ended ? 64 : 16)
@@ -31,6 +33,8 @@ struct SessionDetailView: View {
 
                     if s.status == .ended {
                         EndedBar(session: s)
+                    } else {
+                        DictationPanelLayer()
                     }
                 } else {
                     emptyState

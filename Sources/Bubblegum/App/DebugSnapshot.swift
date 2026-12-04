@@ -113,6 +113,16 @@ enum DebugSnapshot {
                 case "delete": if let id = store.confirmDeleteId ?? store.selectedId { store.delete(id) }
                 case "hittest": hitTest(to: "\(prefix)-hits.txt")
                 case "menuhits": menuHits(to: "\(prefix)-menuhitarea.txt")
+                // BUB-34 dictation states, without the microphone.
+                case "diclisten":
+                    await dictation.languages.refresh()
+                    dictation.debugShow(.listening, final: "refactor useEffect in SessionList and move the hook subscription",
+                                        volatile: "into a separate service")
+                case "dicoffer": dictation.debugShow(.offer(settings.dictationLanguage))
+                case "dicdownload": dictation.debugShow(.downloading(settings.dictationLanguage, 0.62))
+                case "dicdenied": dictation.debugShow(.denied(.microphone))
+                case "dicinserted": dictation.debugShow(.idle, final: "refactor useEffect in SessionList and move it into a separate service")
+                case "dicoff": dictation.debugShow(.idle)
                 case _ where step.hasPrefix("type="):
                     // Types a line into the selected terminal (no commas: they separate steps).
                     // Return goes separately: sent with the text, TUIs like Codex take it as part of a paste.

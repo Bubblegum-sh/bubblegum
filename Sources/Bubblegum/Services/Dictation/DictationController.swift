@@ -70,7 +70,11 @@ final class DictationController: ObservableObject {
     /// The session dictation writes into: the one selected when it started.
     private var targetId: UUID?
     /// When the key press that started this run happened (hold mode).
-    private var pressedAt: Date?
+    private var pressedAt: Date? {
+        didSet { if holding != (pressedAt != nil) { holding = pressedAt != nil } }
+    }
+    /// ⌥Space is held down (hold mode): the hint says "release ⌥Space to insert".
+    @Published private(set) var holding = false
     /// Bumped on every start or cancel, so a slow start that was cancelled meanwhile stops.
     private var runToken = 0
     private var cursorTimer: Timer?
@@ -269,6 +273,21 @@ final class DictationController: ObservableObject {
         }
     }
 
+    /// The language chip: dictate in another installed language from here on, keeping what
+    /// was heard so far.
+    func switchLanguage(_ id: String) {
+        settings.dictationLanguage = id
+        languageId = id
+        guard isListening, let lang = languages.language(id), lang.isInstalled,
+              let session = store.session(targetId) else { return }
+        transcript.apply(transcript.volatile, isFinal: true)
+        engine?.cancel()
+        engine = nil
+        runToken += 1
+        let token = runToken
+        Task { await listen(lang, token: token, directory: session.directory) }
+    }
+
     /// "Other languages…": the Dictation tab in Settings.
     func showLanguages() {
         cancel()
@@ -291,6 +310,19 @@ final class DictationController: ObservableObject {
         if isActive, targetId != store.selectedId { cancel() }
         updateCursor()
     }
+
+    #if DEBUG
+    /// Snapshot aid: shows a state without the microphone.
+    func debugShow(_ phase: Phase, final: String = "", volatile: String = "") {
+        targetId = store.selectedId
+        transcript = DictationTranscript(final: final, volatile: volatile)
+        level = 0.6
+        self.phase = phase
+        if phase == .idle, !final.isEmpty {
+            inserted = Inserted(words: final.split(separator: " ").count, sent: false)
+        }
+    }
+    #endif
 
     // MARK: Permissions
 
