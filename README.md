@@ -52,10 +52,11 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 - **New session sheet** (⌘T): open a project folder, start a quick session (no project; starts in ~/Documents, or the folder set in Settings), or reopen one of your recent projects with ⌘1–⌘9. A new session's name opens for editing right away, so you can name it before you start.
 - **Session groups:** sort sessions into named, coloured groups. Collapse a group and a dot still tells you when a session in it needs you. Drag sessions between groups, reorder them, or drag groups to reorder; start a new session straight into a group from its menu.
 - **Organize:** rename (click away to save), archive, delete; search all sessions (⌘F) or jump to one with the quick switcher (⌘K).
+- **Dictation:** hold <kbd>⌥</kbd> <kbd>Space</kbd> (or click the mic at the end of the prompt line) and speak your prompt. The words appear at the cursor as you talk and go into the prompt when you let go; you press ⏎ to send (or choose *Insert and send* in Settings › Dictation). Apple's on-device speech engine does the work, so audio never leaves your Mac. File and symbol names from the session folder help terms like `useEffect` come out right.
 - **Export** a session's whole conversation as a Markdown file (⇧⌘E).
 - **Resumes where you left off:** after a restart, opening a session continues its conversation (`claude --resume`).
 - **Dark and light themes**, adjustable terminal font size.
-- **Local only:** no account, no backend, no telemetry. Bubblegum makes no network requests.
+- **Local only:** no account, no backend, no telemetry. Bubblegum makes no network requests. (A dictation language you choose to download comes from macOS itself.)
 
 </details>
 
@@ -94,6 +95,7 @@ Bubblegum starts each CLI through your login shell, so your `~/.zshrc` setup app
 | Rename | <kbd>⌘</kbd> <kbd>R</kbd> | Next / previous session | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>]</kbd> / <kbd>[</kbd> |
 | Archive / unarchive | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> | Terminal font size | <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> |
 | Export as Markdown | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>E</kbd> | Settings | <kbd>⌘</kbd> <kbd>,</kbd> |
+| Dictate (hold, release to insert) | <kbd>⌥</kbd> <kbd>Space</kbd> | Cancel dictation | <kbd>Esc</kbd> |
 
 Hold <kbd>⌘</kbd> to see the numbers on the sidebar rows (archived sessions are skipped).
 

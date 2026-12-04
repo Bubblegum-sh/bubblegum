@@ -7,6 +7,11 @@ enum AppAppearance: String, CaseIterable {
     case dark, light
 }
 
+/// The Settings window's toolbar tabs.
+enum SettingsTab: String, CaseIterable {
+    case general, providers, dictation
+}
+
 /// The user settings (P-1): theme, font size, the quick-session folder and the default provider, stored in
 /// UserDefaults and applied immediately (P-2).
 @MainActor
@@ -53,6 +58,34 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(defaultProvider.rawValue, forKey: Keys.defaultProvider) }
     }
 
+    // MARK: BUB-34 Dictation
+
+    @Published var dictationEnabled: Bool {
+        didSet { defaults.set(dictationEnabled, forKey: Keys.dictationEnabled) }
+    }
+    @Published var dictationShortcutMode: DictationShortcutMode {
+        didSet { defaults.set(dictationShortcutMode.rawValue, forKey: Keys.dictationShortcutMode) }
+    }
+    /// Pass file and symbol names from the session folder to the recogniser.
+    @Published var dictationCodeWords: Bool {
+        didSet { defaults.set(dictationCodeWords, forKey: Keys.dictationCodeWords) }
+    }
+    /// Where words show while listening: the panel (default) or at the cursor.
+    @Published var dictationLiveText: DictationLiveText {
+        didSet { defaults.set(dictationLiveText.rawValue, forKey: Keys.dictationLiveText) }
+    }
+    @Published var dictationAfter: DictationAfter {
+        didSet { defaults.set(dictationAfter.rawValue, forKey: Keys.dictationAfter) }
+    }
+    /// BCP-47 identifier of the dictation language. English (US) until another is picked.
+    @Published var dictationLanguage: String {
+        didSet { defaults.set(dictationLanguage, forKey: Keys.dictationLanguage) }
+    }
+    static let defaultDictationLanguage = "en-US"
+
+    /// The tab Settings opens on next (not stored).
+    @Published var settingsTab: SettingsTab = .general
+
     /// Set when a Quick session couldn't start because its folder is gone; Settings then
     /// highlights the Quick session folder row until a folder that exists is picked.
     @Published var quickFolderMissing = false
@@ -88,6 +121,12 @@ final class AppSettings: ObservableObject {
         static let fontSize = "terminalFontSize"
         static let quickSessionFolder = "quickSessionFolder"
         static let defaultProvider = "defaultProvider"
+        static let dictationEnabled = "dictationEnabled"
+        static let dictationShortcutMode = "dictationShortcutMode"
+        static let dictationCodeWords = "dictationCodeWords"
+        static let dictationAfter = "dictationAfter"
+        static let dictationLiveText = "dictationLiveText"
+        static let dictationLanguage = "dictationLanguage"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -99,6 +138,12 @@ final class AppSettings: ObservableObject {
         let folder = defaults.string(forKey: Keys.quickSessionFolder) ?? ""
         quickSessionFolder = folder.isEmpty ? Self.defaultQuickSessionFolder : folder
         defaultProvider = ProviderID(rawValue: defaults.string(forKey: Keys.defaultProvider) ?? "") ?? .claude
+        dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true
+        dictationShortcutMode = DictationShortcutMode(rawValue: defaults.string(forKey: Keys.dictationShortcutMode) ?? "") ?? .hold
+        dictationCodeWords = defaults.object(forKey: Keys.dictationCodeWords) as? Bool ?? true
+        dictationLiveText = DictationLiveText(rawValue: defaults.string(forKey: Keys.dictationLiveText) ?? "") ?? .panel
+        dictationAfter = DictationAfter(rawValue: defaults.string(forKey: Keys.dictationAfter) ?? "") ?? .insert
+        dictationLanguage = defaults.string(forKey: Keys.dictationLanguage) ?? Self.defaultDictationLanguage
     }
 
     /// The app used to be "Flamingo" (bundle id dev.flamingo.app) and before that "Terminal Flamingo"

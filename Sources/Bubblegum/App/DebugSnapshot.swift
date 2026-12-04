@@ -7,7 +7,7 @@ import BubblegumCore
 /// (optionally after toggling UI via `BUBBLEGUM_SNAPSHOT_STEPS`), then quits.
 @MainActor
 enum DebugSnapshot {
-    static func runIfRequested(store: SessionStore, settings: AppSettings) {
+    static func runIfRequested(store: SessionStore, settings: AppSettings, dictation: DictationController) {
         let env = ProcessInfo.processInfo.environment
         guard let prefix = env["BUBBLEGUM_SNAPSHOT"] else { return }
         let steps = (env["BUBBLEGUM_SNAPSHOT_STEPS"] ?? "main").split(separator: ",").map(String.init)
@@ -41,7 +41,10 @@ enum DebugSnapshot {
                     store.cancelRename()
                 case "newterminal": store.showNewSessionSheet(terminal: true)
                 case "codex": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .codex)
-                case "settings": captureSettings(store: store, settings: settings, to: "\(prefix)-settingswindow.png")
+                case "settings", "settingsproviders", "settingsdictation":
+                    settings.settingsTab = step == "settingsdictation" ? .dictation : (step == "settingsproviders" ? .providers : .general)
+                    if step == "settingsdictation" { await dictation.languages.refresh() }
+                    captureSettings(store: store, settings: settings, dictation: dictation, to: "\(prefix)-\(step)window.png")
                 case "down": store.newSessionIndex += 1
                 case "filter": store.newSessionFilter = "par"
                 case "close": store.closeNewSessionSheet()
@@ -110,6 +113,20 @@ enum DebugSnapshot {
                 case "delete": if let id = store.confirmDeleteId ?? store.selectedId { store.delete(id) }
                 case "hittest": hitTest(to: "\(prefix)-hits.txt")
                 case "menuhits": menuHits(to: "\(prefix)-menuhitarea.txt")
+                // BUB-34 dictation states, without the microphone.
+                case "diclisten":
+                    await dictation.languages.refresh()
+                    dictation.debugShow(.listening, final: "refactor useEffect in SessionList and move the hook subscription",
+                                        volatile: "into a separate service")
+                case "dicoffer": dictation.debugShow(.offer(settings.dictationLanguage))
+                case "dicdownload": dictation.debugShow(.downloading(settings.dictationLanguage, 0.62))
+                case "dicdenied": dictation.debugShow(.denied(.microphone))
+                case "dicinserted": dictation.debugShow(.idle, final: "refactor useEffect in SessionList and move it into a separate service")
+                case "dicoff": dictation.debugShow(.idle)
+                case "dicpanel", "diccursor": settings.dictationLiveText = step == "dicpanel" ? .panel : .cursor
+                case "dicru":
+                    dictation.debugShow(.listening, final: "сделай рефакторинг useEffect в компоненте SessionList и вынеси подписку на хуки",
+                                        volatile: "в отдельный сервис")
                 case _ where step.hasPrefix("type="):
                     // Types a line into the selected terminal (no commas: they separate steps).
                     // Return goes separately: sent with the text, TUIs like Codex take it as part of a paste.
@@ -177,11 +194,14 @@ enum DebugSnapshot {
     }
 
     /// Renders Settings offscreen (it lives in its own window).
-    private static func captureSettings(store: SessionStore, settings: AppSettings, to path: String) {
+    private static func captureSettings(store: SessionStore, settings: AppSettings, dictation: DictationController, to path: String) {
         let host = NSHostingView(rootView: SettingsView()
             .environmentObject(settings)
             .environmentObject(store.providers)
-            .environmentObject(store))
+            .environmentObject(store)
+            .environmentObject(store.starPrompt)
+            .environmentObject(dictation)
+            .environmentObject(dictation.languages))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }

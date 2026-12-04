@@ -40,6 +40,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Resources/Bubblegum.entitlements
         CODE_SIGN_IDENTITY: "-"
   BubblegumCoreTests:
     type: bundle.unit-test
