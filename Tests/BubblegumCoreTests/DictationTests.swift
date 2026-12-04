@@ -162,33 +162,3 @@ import Testing
         #expect(DictationLayout.wrap(final: "", volatile: "", firstLineCells: 10, lineCells: 10) == [[]])
     }
 }
-
-@Suite struct StatusRowTests {
-    private let rule = String(repeating: "─", count: 40)
-
-    @Test func claudeCodeStatusLineBelowTheInputBox() {
-        let rows = [rule, "> fix the build", rule, "  ▸▸ auto mode on (shift+tab to cycle)", ""]
-        #expect(PromptLine.statusRow(below: 1, rows: rows, cols: 60, freeCells: 4) == 3)
-    }
-
-    @Test func skipsWrappedInputLinesBeforeTheRule() {
-        let rows = ["> a long prompt that", "  wraps onto two lines", rule, "  ? for shortcuts"]
-        #expect(PromptLine.statusRow(below: 0, rows: rows, cols: 60, freeCells: 4) == 3)
-    }
-
-    @Test func noneWhenTextReachesTheRightEnd() {
-        let rows = ["> x", rule, String(repeating: "a", count: 58)]
-        #expect(PromptLine.statusRow(below: 0, rows: rows, cols: 60, freeCells: 4) == nil)
-    }
-
-    @Test func noneInAPlainShell() {
-        #expect(PromptLine.statusRow(below: 0, rows: ["$ ls", "", ""], cols: 60, freeCells: 4) == nil)
-    }
-
-    @Test func rules() {
-        #expect(PromptLine.isRule(rule))
-        #expect(PromptLine.isRule("╰" + rule + "╯"))
-        #expect(!PromptLine.isRule("--------"))
-        #expect(!PromptLine.isRule("> ────────"))
-    }
-}

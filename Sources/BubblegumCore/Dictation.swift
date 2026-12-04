@@ -89,32 +89,6 @@ public enum PromptLine {
     }
 }
 
-extension PromptLine {
-    static let ruleCharacters: Set<Character> = ["─", "━", "═", "╌", "┄", "╭", "╮", "╰", "╯", "└", "┘", "┌", "┐", "│", "┃", "-", " "]
-
-    /// A horizontal rule an agent draws under its input box (`────`, `╰───╯`).
-    public static func isRule(_ line: String) -> Bool {
-        let body = line.trimmingCharacters(in: .whitespaces)
-        guard body.count >= 8 else { return false }
-        return body.allSatisfy { ruleCharacters.contains($0) } && body.contains(where: { $0 == "─" || $0 == "━" || $0 == "═" })
-    }
-
-    /// The agent's status line: the row right after the first rule below the cursor
-    /// (Claude Code: `▸▸ auto mode on (shift+tab to cycle)`), when its last `freeCells` cells
-    /// are blank. nil without a rule (a plain shell) or when text reaches its right end.
-    public static func statusRow(below cursorRow: Int, rows: [String], cols: Int, freeCells: Int, maxDistance: Int = 8) -> Int? {
-        let last = min(cursorRow + maxDistance, rows.count - 1)
-        guard cursorRow + 1 <= last else { return nil }
-        for r in (cursorRow + 1)...last where isRule(rows[r]) {
-            let status = r + 1
-            guard status < rows.count else { return nil }
-            let used = DictationLayout.cells(String(rows[status].reversed().drop(while: { $0 == " " }).reversed()))
-            return used <= cols - freeCells ? status : nil
-        }
-        return nil
-    }
-}
-
 /// File and symbol names from a session folder, passed to the recogniser so terms like
 /// `useEffect` come out right.
 public enum CodeWords {

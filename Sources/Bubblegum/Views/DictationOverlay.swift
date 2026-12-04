@@ -4,8 +4,8 @@ import BubblegumCore
 // BUB-34: dictation in the terminal. Laid over the terminal view in its own coordinates
 // (top-left origin, one cell = `cursor.cell`), so it follows every TUI redraw.
 
-/// Over the terminal: the mic (on the agent's status line, else in the right margin), live text at the
-/// cursor and the plate above it.
+/// Over the terminal, in the "At the cursor" style: live text at the cursor and the plate
+/// above it.
 struct DictationInlineLayer: View {
     let sessionId: UUID
     @EnvironmentObject private var dictation: DictationController
@@ -28,12 +28,11 @@ struct DictationInlineLayer: View {
                             .allowsHitTesting(false)
                         plate(c)
                     }
-                    pill(c, width: geo.size.width)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
         }
-        .allowsHitTesting(settings.dictationEnabled && dictation.cursor?.inPrompt == true)
+        .allowsHitTesting(showsInline)
     }
 
     private var showsInline: Bool {
@@ -42,22 +41,6 @@ struct DictationInlineLayer: View {
         case .starting, .listening, .finishing: return true
         default: return false
         }
-    }
-
-    // MARK: Mic pill
-
-    /// At the right end of the agent's status line when it's free (re-checked every frame),
-    /// else centred in the right margin beside the prompt line. Either way typed text never
-    /// runs under it.
-    private func pill(_ c: TerminalCursor, width: CGFloat) -> some View {
-        let gridRight = min(width, CGFloat(c.cols) * c.cell.width)
-        let centerX = c.micRow != nil ? gridRight - c.cell.width - MicButtonMetrics.size / 2
-                                      : width + SessionDetailView.terminalInset / 2
-        let row = CGFloat(c.micRow ?? c.row)
-        return MicPill(listening: dictation.isListening) { dictation.micPillClicked() }
-            .fixedSize()
-            .alignmentGuide(.leading) { d in d.width / 2 - centerX }
-            .alignmentGuide(.top) { d in d.height / 2 - (row + 0.5) * c.cell.height }
     }
 
     // MARK: Live text
@@ -117,12 +100,29 @@ struct DictationInlineLayer: View {
 
 /// The round dictation mic: outline when idle, filled while listening. ⌥Space is
 /// in its tooltip; Insert lives in the panel (or the plate).
-enum MicButtonMetrics {
-    static let size: CGFloat = 18
+/// BUB-34: a thin bar under the terminal, like the session header above it, with the mic
+/// pill at its right end. Outside the terminal, so the pill never covers text.
+struct DictationBar: View {
+    @EnvironmentObject private var dictation: DictationController
+    @Environment(\.theme) private var theme
+
+    static let height: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Spacer()
+            MicPill(listening: dictation.isListening) { dictation.micPillClicked() }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: Self.height)
+        .background(theme.windowC)
+        .overlay(alignment: .top) { Rectangle().fill(theme.borderC).frame(height: 1) }
+    }
 }
 
+/// `🎙 ⌥Space` with a pink border; the mic fills while listening. Insert lives in the panel
+/// (or the plate), so there's one Insert on screen.
 private struct MicPill: View {
-    static let size = MicButtonMetrics.size
     let listening: Bool
     let action: () -> Void
     @Environment(\.theme) private var theme
@@ -130,13 +130,17 @@ private struct MicPill: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: listening ? "mic.fill" : "mic")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(theme.accentTextC)
-                .frame(width: Self.size, height: Self.size)
-                .background(Circle().fill(hover ? theme.text3.opacity(0.18) : theme.terminalC))
-                .overlay(Circle().stroke(theme.accentTextC, lineWidth: 1))
-                .contentShape(Circle())
+            HStack(spacing: 6) {
+                Image(systemName: listening ? "mic.fill" : "mic").foregroundStyle(theme.accentTextC)
+                Text("⌥Space").foregroundStyle(theme.text3)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.leading, 8)
+            .padding(.trailing, 9)
+            .frame(height: 24)
+            .background(Capsule().fill(hover ? theme.text3.opacity(0.18) : .clear))
+            .overlay(Capsule().strokeBorder(theme.accentTextC, lineWidth: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
