@@ -1,0 +1,134 @@
+import Foundation
+import Testing
+@testable import BubblegumCore
+
+@Suite struct DictationInsertTests {
+    @Test func wrapsTextInBracketedPaste() {
+        #expect(DictationInsert.sequence(for: "fix the tests") == "\u{1B}[200~fix the tests\u{1B}[201~")
+    }
+
+    @Test func neverSubmitsOnItsOwn() {
+        let seq = DictationInsert.sequence(for: "first line\nsecond line\r\nthird")
+        #expect(seq == "\u{1B}[200~first line\rsecond line\rthird\u{1B}[201~")
+        #expect(!seq.hasSuffix("\r"))
+    }
+
+    @Test func sendAddsReturnAfterThePaste() {
+        #expect(DictationInsert.sequence(for: "go", send: true) == "\u{1B}[200~go\u{1B}[201~\r")
+    }
+
+    @Test func dropsControlCharactersSoTheTextCannotEndThePaste() {
+        let seq = DictationInsert.sequence(for: "a\u{1B}[201~b\u{07}c\u{7F}")
+        #expect(seq == "\u{1B}[200~a[201~bc\u{1B}[201~")
+    }
+
+    @Test func emptyTextWritesNothing() {
+        #expect(DictationInsert.sequence(for: "", send: true) == "")
+        #expect(DictationInsert.sequence(for: "\u{1B}", send: true) == "")
+    }
+}
+
+@Suite struct PromptLineTests {
+    @Test func claudeCodeInputBox() {
+        let line = "│ > fix the build                                  │"
+        #expect(PromptLine.isPrompt(line, cursorColumn: 4))
+        #expect(!PromptLine.isPrompt(line, cursorColumn: 2))
+    }
+
+    @Test func codexAndShellPrompts() {
+        #expect(PromptLine.isPrompt("› ", cursorColumn: 2))
+        #expect(PromptLine.isPrompt("❯ git status", cursorColumn: 12))
+        #expect(PromptLine.isPrompt("$ ", cursorColumn: 2))
+    }
+
+    @Test func outputLinesAreNotPrompts() {
+        #expect(!PromptLine.isPrompt("● Done. Hooks are installed", cursorColumn: 10))
+        #expect(!PromptLine.isPrompt("  └  42 passed", cursorColumn: 5))
+        #expect(!PromptLine.isPrompt("", cursorColumn: 0))
+        #expect(!PromptLine.isPrompt("│                │", cursorColumn: 3))
+    }
+}
+
+@Suite struct CodeWordsTests {
+    @Test func codeLikeWords() {
+        #expect(CodeWords.isCodeLike("useEffect"))
+        #expect(CodeWords.isCodeLike("SessionList"))
+        #expect(CodeWords.isCodeLike("hook_event"))
+        #expect(CodeWords.isCodeLike("MAX_RETRIES"))
+        #expect(!CodeWords.isCodeLike("Session"))
+        #expect(!CodeWords.isCodeLike("model"))
+        #expect(!CodeWords.isCodeLike("HTTP"))
+        #expect(!CodeWords.isCodeLike("_private"))
+        #expect(!CodeWords.isCodeLike("a1"))
+    }
+
+    @Test func declaredNamesFromSource() {
+        let swift = """
+        struct SessionList: View {
+            func refreshStatus() {}
+            let model = 1
+            var hookWatcher: HookEventWatcher
+        }
+        """
+        #expect(CodeWords.identifiers(in: swift) == ["SessionList", "refreshStatus", "hookWatcher"])
+        let ts = "export function useSessionStore() {}\nconst API_BASE_URL = ''\n"
+        #expect(CodeWords.identifiers(in: ts) == ["useSessionStore", "API_BASE_URL"])
+    }
+
+    @Test func collectsFromAFolderAndSkipsDependencies() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bg-codewords-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: dir.appendingPathComponent("node_modules/lib"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        try "func startDictation() {}\nfunc startDictation() {}".write(to: dir.appendingPathComponent("Sources/DictationController.swift"), atomically: true, encoding: .utf8)
+        try "function leftPad() {}".write(to: dir.appendingPathComponent("node_modules/lib/index.js"), atomically: true, encoding: .utf8)
+
+        let words = CodeWords.collect(in: dir.path)
+        #expect(words.contains("DictationController"))
+        #expect(words.contains("startDictation"))
+        #expect(!words.contains("leftPad"))
+    }
+
+    @Test func ranksByFrequencyAndCaps() {
+        #expect(CodeWords.rank(["aB": 1, "cD": 5, "eF": 5], limit: 2) == ["cD", "eF"])
+    }
+}
+
+@Suite struct DictationTranscriptTests {
+    @Test func volatileTailIsReplacedThenFinalised() {
+        var t = DictationTranscript()
+        t.apply("make the", isFinal: false)
+        t.apply("make the build", isFinal: false)
+        #expect(t.final == "" && t.volatile == "make the build")
+        t.apply("Make the build pass.", isFinal: true)
+        t.apply("then", isFinal: false)
+        #expect(t.final == "Make the build pass.")
+        #expect(t.full == "Make the build pass. then")
+        #expect(t.wordCount == 5)
+    }
+
+    @Test func emptyUntilSomethingIsHeard() {
+        var t = DictationTranscript()
+        #expect(t.isEmpty)
+        t.apply("  ", isFinal: false)
+        #expect(t.isEmpty)
+    }
+}
+
+@Suite struct DictationShortcutTests {
+    @Test func pressStartsOrInserts() {
+        #expect(DictationShortcut.onPress(mode: .hold, active: false) == .start)
+        #expect(DictationShortcut.onPress(mode: .toggle, active: true) == .insert)
+    }
+
+    @Test func holdReleaseInsertsButATapKeepsListening() {
+        #expect(DictationShortcut.onRelease(mode: .hold, active: true, heldFor: 1.2) == .insert)
+        #expect(DictationShortcut.onRelease(mode: .hold, active: true, heldFor: 0.1) == .none)
+        #expect(DictationShortcut.onRelease(mode: .hold, active: true, heldFor: nil) == .none)
+    }
+
+    @Test func toggleIgnoresRelease() {
+        #expect(DictationShortcut.onRelease(mode: .toggle, active: true, heldFor: 2) == .none)
+    }
+}
