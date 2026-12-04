@@ -46,5 +46,13 @@ mkdir -p "$ICONSET"
 cp "$ICONSET_SRC"/icon_*.png "$ICONSET/"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-codesign --force --sign - --timestamp=none "$APP"
+# Hardened runtime with the microphone entitlement (dictation, BUB-34): a notarized build
+# needs both, and without the entitlement the hardened runtime denies the microphone.
+# SIGN_IDENTITY="Developer ID Application: …" signs for notarization; ad-hoc otherwise.
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  codesign --force --sign - --timestamp=none --options runtime --entitlements Resources/Bubblegum.entitlements "$APP"
+else
+  codesign --force --sign "$SIGN_IDENTITY" --timestamp --options runtime --entitlements Resources/Bubblegum.entitlements "$APP"
+fi
 echo "Built $ROOT/$APP"
