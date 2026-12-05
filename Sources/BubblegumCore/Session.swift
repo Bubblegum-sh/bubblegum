@@ -221,7 +221,19 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         }
     }
 
-    /// Row subtitle: the status message when Claude needs the user, otherwise the
+    /// BUB-30: the state word a sidebar row shows after the provider ("Claude · Working").
+    /// nil while no agent runs in a terminal session: that row shows just "Terminal".
+    public var rowStatus: String? {
+        if isTerminal && activeAgent == nil { return nil }
+        switch status {
+        case .starting, .working, .running: return "Working"
+        case .waiting: return "Needs your action"
+        case .idle, .shell: return unread ? "Updated" : "Active"
+        case .paused, .ended: return "Stopped"
+        }
+    }
+
+    /// Detail line (Quick Switcher): the status message when Claude needs the user, otherwise the
     /// terminal title Claude sets, otherwise a status-based fallback.
     public var subtitle: String {
         if isTerminal && activeAgent == nil { return shellSubtitle }

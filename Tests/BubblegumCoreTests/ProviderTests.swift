@@ -79,17 +79,6 @@ private func write(_ text: String, to url: URL) throws {
         #expect(ProviderRules.effectiveDefault(stored: .codex, statuses: none) == (.codex, false))
         #expect(ProviderRules.effectiveDefault(stored: .codex, statuses: nil) == (.codex, false))
     }
-
-    @Test func prefixRule() {
-        let onlyClaude = [ProviderStatus(id: .claude, state: .ready), ProviderStatus(id: .codex, state: .notSignedIn)]
-        let two = [ProviderStatus(id: .claude, state: .ready), ProviderStatus(id: .codex, state: .ready)]
-        let claude = Session(name: "a", directory: "/a")
-        let codex = Session(name: "b", directory: "/b", provider: .codex)
-        #expect(!ProviderRules.showsPrefix(statuses: onlyClaude, sessions: [claude]))
-        #expect(ProviderRules.showsPrefix(statuses: two, sessions: [claude]))
-        #expect(ProviderRules.showsPrefix(statuses: onlyClaude, sessions: [claude, codex]))
-        #expect(!ProviderRules.showsPrefix(statuses: nil, sessions: [claude]))
-    }
 }
 
 @Suite struct ProviderLaunchTests {

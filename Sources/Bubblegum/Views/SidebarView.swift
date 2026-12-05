@@ -171,7 +171,6 @@ struct SidebarView: View {
                     now: now,
                     // Rows under their own heading don't repeat the group.
                     groupTag: (s.isArchived || !store.query.isEmpty) ? store.group(s.groupId) : nil,
-                    showsProvider: store.showsProviderPrefix,
                     shortcutHint: hints ? shortcutIds.firstIndex(of: id).map { $0 + 1 } : nil,
                     showsShortcutHints: hints
                 )
