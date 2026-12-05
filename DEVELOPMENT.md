@@ -8,7 +8,7 @@ Requires Xcode 15+ installed (SwiftUI's macros ship with Xcode, not with the Com
 scripts/run.sh                  # debug build of the .app, then launch it (use this rather than Run in Xcode)
 scripts/test.sh                 # unit tests
 scripts/build-app.sh            # → build/Bubblegum.app (release, universal, ad-hoc signed)
-scripts/make-dmg.sh             # → build/Bubblegum-<version>.dmg and build/Bubblegum.dmg (+ .sha256)
+scripts/make-dmg.sh             # → build/Bubblegum-<version>.dmg and build/Bubblegum.dmg (+ .sha256), via dmgbuild
 ```
 
 Run the app as a bundle (`scripts/run.sh`), not with Xcode's Run button: Xcode launches the bare
@@ -59,3 +59,31 @@ The version lives in `Sources/BubblegumCore/AppVersion.swift` (and `Resources/In
 `scripts/build-app.sh` signs with the hardened runtime and `Resources/Bubblegum.entitlements`; without the
 `com.apple.security.device.audio-input` entitlement the hardened runtime blocks the microphone. It signs ad-hoc
 unless `SIGN_IDENTITY` names a Developer ID certificate (for notarization).
+
+`scripts/make-dmg.sh` lays out the disk image with [dmgbuild](https://dmgbuild.readthedocs.io) (installed into
+`build/.venv` on first run) from `scripts/dmg_settings.py`: a 660×400 window, the app at (170, 180), Applications at
+(490, 180). The background is `Resources/dmg/background.tiff` (`background.png` 660×400 and `background@2x.png`
+1320×800 combined with `tiffutil -cathidpicheck`); without it the window stays white. With `SIGN_IDENTITY` set the
+script also signs the DMG, and with `NOTARY_PROFILE` (or `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER`) it notarizes
+and staples it. A signed, notarized build on your own Mac (if `security find-identity -v -p codesigning` lists no valid identity, import
+Apple's [Developer ID G2 intermediate](https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer) into the login keychain):
+
+```sh
+xcrun notarytool store-credentials bubblegum --key AuthKey_XXXX.p8 --key-id <Key ID> --issuer <Issuer ID>
+SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" NOTARY_PROFILE=bubblegum scripts/make-dmg.sh
+```
+
+## Releasing
+
+`.github/workflows/release.yml` builds, signs, notarizes and publishes a release. Bump `version` and `build` in
+`Sources/BubblegumCore/AppVersion.swift` and merge that to `main`, then either push a tag
+(`git tag v0.7.0-alpha && git push origin v0.7.0-alpha`) or run **Actions › Release › Run workflow** on `main`, which
+creates the tag itself. The tag must equal `v` + `AppVersion.version` and point at a commit on `main`.
+
+The release carries `Bubblegum-<version>.dmg` and `Bubblegum.dmg` (the README's download link, through
+`releases/latest`), each with a `.sha256`. Leave **pre-release** off: `releases/latest` skips pre-releases.
+
+Secrets live in the `release` environment: `DEVELOPER_ID_P12` (base64 of the Developer ID Application certificate
+and its private key, exported as .p12), `DEVELOPER_ID_P12_PASSWORD`, `ASC_KEY_P8` (the App Store Connect API key's
+.p8 contents), `ASC_KEY_ID` and `ASC_ISSUER_ID`. If notarization fails, the step prints the submission id;
+`xcrun notarytool log <id> --key AuthKey.p8 --key-id … --issuer …` shows why.
