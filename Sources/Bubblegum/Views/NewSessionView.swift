@@ -2,7 +2,7 @@ import SwiftUI
 import BubblegumCore
 
 /// S-1: the New session sheet (⌘T / "+"): Open project…, Quick session, Recent projects.
-/// With Terminal picked (⇧⌘T, BUB-19) it is the New terminal sheet: the same choices start a shell.
+/// With Terminal picked (⌥⌘T, BUB-19) it is the New terminal sheet: the same choices start a shell.
 struct NewSessionView: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var settings: AppSettings
@@ -22,7 +22,7 @@ struct NewSessionView: View {
                 HStack {
                     title
                     Spacer()
-                    Text(isTerminal ? "⇧⌘T" : "⌘T").font(.system(size: 11)).foregroundStyle(theme.text3)
+                    Text(isTerminal ? "⌥⌘T" : "⌘T").font(.system(size: 11)).foregroundStyle(theme.text3)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 16)
@@ -167,7 +167,7 @@ struct NewSessionView: View {
                     .fixedSize()
                 // Dropped first when the row is short of room (the tooltip still names it).
                 ViewThatFits(in: .horizontal) {
-                    Text("⇧⌘T").font(.system(size: 10)).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
+                    Text("⌥⌘T").font(.system(size: 10)).foregroundStyle(theme.text3).lineLimit(1).fixedSize()
                     Color.clear.frame(width: 0, height: 0)
                 }
             }
@@ -178,7 +178,7 @@ struct NewSessionView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("A plain \(shellName) prompt, no agent (⇧⌘T)")
+        .help("A plain \(shellName) prompt, no agent (⌥⌘T)")
         .accessibilityLabel("Terminal")
         .accessibilityAddTraits(on ? [.isSelected] : [])
     }

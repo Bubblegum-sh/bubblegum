@@ -36,7 +36,7 @@ final class SessionStore: ObservableObject {
     @Published var newSessionIndex = 0
     @Published private(set) var recents = RecentProjects()
     /// BUB-10: the provider picked in the New session sheet (preselected with the default, or
-    /// Terminal from ⇧⌘T, BUB-19).
+    /// Terminal from ⌥⌘T, BUB-19).
     @Published var newSessionProvider: ProviderID = .claude
     @Published var quickSwitcherHighlight: UUID?
     /// Hooks are installed for every installed provider (Claude until detection has run).
@@ -217,7 +217,7 @@ final class SessionStore: ObservableObject {
 
     /// S-1: ⌘T or "+" opens the New session sheet. From a group's "Add new session" it is
     /// titled for that group and the new session goes into it; any other way, Ungrouped.
-    /// `terminal` (⇧⌘T, BUB-19) opens it with Terminal picked instead of the default provider.
+    /// `terminal` (⌥⌘T, BUB-19) opens it with Terminal picked instead of the default provider.
     func showNewSessionSheet(inGroup groupId: UUID? = nil, terminal: Bool = false) {
         showQuickSwitcher = false
         newSessionGroupId = group(groupId)?.id
