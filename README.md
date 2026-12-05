@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bubblegum-sh/bubblegum/releases"><img alt="Release v0.6.0-alpha" src="https://img.shields.io/badge/release-v0.6.0--alpha-E30066"></a>
+  <a href="https://github.com/Bubblegum-sh/bubblegum/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Bubblegum-sh/bubblegum?label=release&color=E30066"></a>
   <img alt="macOS 14+ · Apple Silicon & Intel" src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-E30066">
   <img alt="Built with Swift · SwiftUI" src="https://img.shields.io/badge/built%20with-Swift%20%C2%B7%20SwiftUI-E30066">
   <img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-E30066">
