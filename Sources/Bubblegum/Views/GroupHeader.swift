@@ -187,8 +187,28 @@ struct UngroupedHeader: View {
     @FocusState private var plusFocused: Bool
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             toggle
+            trailingSlot
+        }
+        // Same right edge as a group heading (BUB-31): the slot's centre lines up with the
+        // session rows' unread dots, whether or not the + is showing.
+        .padding(.trailing, 3)
+        .background(RoundedRectangle(cornerRadius: 6).fill(hover ? theme.text3.opacity(0.08) : .clear))
+        .onHover { hover = $0 }
+        .padding(.top, 6)
+    }
+
+    private var showsPlus: Bool { hover || plusFocused }
+
+    /// Right edge: the attention dot, replaced by the + on hover or keyboard focus.
+    private var trailingSlot: some View {
+        ZStack {
+            if needsAttention && !showsPlus {
+                Circle().fill(theme.accentC).frame(width: 8, height: 8)
+                    .help("An ungrouped session needs your attention")
+                    .accessibilityHidden(true) // announced by the heading's label
+            }
             Button {
                 store.showNewSessionSheet()
             } label: {
@@ -201,14 +221,11 @@ struct UngroupedHeader: View {
             }
             .buttonStyle(.plain)
             .focused($plusFocused)
-            .opacity(hover || plusFocused ? 1 : 0)
+            .opacity(showsPlus ? 1 : 0)
             .help("New ungrouped session")
             .accessibilityLabel("New ungrouped session")
         }
-        .padding(.trailing, 4)
-        .background(RoundedRectangle(cornerRadius: 6).fill(hover ? theme.text3.opacity(0.08) : .clear))
-        .onHover { hover = $0 }
-        .padding(.top, 6)
+        .frame(width: 22, height: 22)
     }
 
     private var toggle: some View {
@@ -223,11 +240,6 @@ struct UngroupedHeader: View {
                 .foregroundStyle(theme.text3)
                 .fixedSize()
             Spacer(minLength: 0)
-            if needsAttention {
-                Circle().fill(theme.accentC).frame(width: 8, height: 8)
-                    .padding(.trailing, 2)
-                    .help("An ungrouped session needs your attention")
-            }
         }
         .font(TFFont.groupLabel)
         .tracking(0.6)
