@@ -11,8 +11,6 @@ struct SessionRow: View {
     /// Shown as a small colour square after the name where rows are not under their
     /// group heading (search results, Archived).
     var groupTag: SessionGroup? = nil
-    /// BUB-10: start the subtitle with the provider name ("Codex · Needs permission: npm i").
-    var showsProvider = false
     /// BUB-24: while ⌘ is held, the row's ⌘N number (1…9), or nil for a row ⌘N can't reach.
     var shortcutHint: Int? = nil
     var showsShortcutHints = false
@@ -170,13 +168,12 @@ struct SessionRow: View {
         .contentShape(Rectangle())
     }
 
-    /// A terminal session always starts with what runs in it: "Terminal", or the agent (BUB-19).
-    private var showsPrefix: Bool { showsProvider || session.isTerminal }
-
+    /// BUB-30: "<Provider> · <Status>" ("Codex · Needs your action"), or just "Terminal" for a
+    /// shell with no agent in it. The path is in the header and Session Info.
     private var subtitle: Text {
-        guard showsPrefix else { return Text(session.subtitle) }
-        return Text(session.currentProvider.descriptor.displayName).fontWeight(.semibold).foregroundColor(theme.text1)
-            + Text(" · " + session.subtitle)
+        let provider = Text(session.currentProvider.descriptor.displayName).fontWeight(.semibold).foregroundColor(theme.text1)
+        guard let status = session.rowStatus else { return provider }
+        return provider + Text(" · ").foregroundColor(theme.text3) + Text(status)
     }
 
     private var meta: some View {
@@ -215,8 +212,8 @@ struct SessionRow: View {
     }
 
     private var accessibilityText: String {
-        var parts = [session.name, session.status.label, session.subtitle]
-        if showsPrefix { parts.insert(session.currentProvider.descriptor.displayName, at: 1) }
+        var parts = [session.name, session.currentProvider.descriptor.displayName]
+        if let status = session.rowStatus { parts.append(status) }
         if let g = groupTag { parts.append(GroupNaming.title(g.name)) }
         if session.unread { parts.append("unread") }
         return parts.joined(separator: ", ")

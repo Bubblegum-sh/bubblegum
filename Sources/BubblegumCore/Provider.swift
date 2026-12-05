@@ -101,10 +101,4 @@ public enum ProviderRules {
         if ready.contains(stored) || ready.isEmpty { return (stored, false) }
         return (ready[0], true)
     }
-
-    /// Session rows start their subtitle with the provider name only when more than one provider
-    /// is Ready, or the list holds sessions from more than one provider.
-    public static func showsPrefix(statuses: [ProviderStatus]?, sessions: [Session]) -> Bool {
-        ready(statuses ?? []).count > 1 || Set(sessions.map(\.provider)).count > 1
-    }
 }

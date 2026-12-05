@@ -200,11 +200,6 @@ final class SessionStore: ObservableObject {
         ProviderRules.effectiveDefault(stored: settings.defaultProvider, statuses: providers.statuses).fellBack
     }
 
-    /// Session rows start their subtitle with the provider name.
-    var showsProviderPrefix: Bool {
-        ProviderRules.showsPrefix(statuses: providers.statuses, sessions: sessions)
-    }
-
     /// Providers whose hooks should be installed: every installed one (Claude before detection).
     var hookProviders: [ProviderID] {
         guard let statuses = providers.statuses else { return [.claude] }

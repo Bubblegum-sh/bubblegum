@@ -98,6 +98,33 @@ import Testing
         #expect(s.subtitle == "Paused · ~/code/bubblegum")
     }
 
+    /// BUB-30: rows show "<Provider> · <Status>", a plain shell just "Terminal".
+    @Test func rowStatus() {
+        var s = terminal()
+        #expect(s.rowStatus == nil)
+        s.status = .running
+        #expect(s.rowStatus == nil)
+        s.agentStarted(.codex)
+        #expect(s.currentProvider == .codex)
+        #expect(s.rowStatus == "Working")
+        s.status = .waiting
+        #expect(s.rowStatus == "Needs your action")
+        s.status = .idle
+        s.unread = true
+        #expect(s.rowStatus == "Updated")
+        s.unread = false
+        #expect(s.rowStatus == "Active")
+        s.agentExited()
+        #expect(s.rowStatus == nil)
+
+        var a = Session(name: "Fix tests", directory: "/tmp/a", status: .starting)
+        #expect(a.rowStatus == "Working")
+        a.status = .ended
+        #expect(a.rowStatus == "Stopped")
+        a.status = .paused
+        #expect(a.rowStatus == "Stopped")
+    }
+
     @Test func agentStartAndExit() {
         var s = terminal()
         s.agentStarted(.claude)
