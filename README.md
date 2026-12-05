@@ -69,11 +69,6 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 You need [Claude Code](https://docs.claude.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex) or
 [Gemini CLI](https://www.geminicli.com/docs/get-started/installation) installed and working in your terminal (on your PATH).
 
-> [!NOTE]
-> This alpha isn't notarized by Apple yet, so macOS blocks it the first time. Open Bubblegum once, then go to
-> **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
-> (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Bubblegum.app`.)
-
 <details>
 <summary><b>What Install hooks changes</b></summary>
 <br>
