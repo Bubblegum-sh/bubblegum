@@ -1,8 +1,8 @@
 # dmgbuild settings for the Bubblegum disk image (BUB-32). Used by scripts/make-dmg.sh:
-#   dmgbuild -s scripts/dmg_settings.py -D app=build/Bubblegum.app "Bubblegum" out.dmg
+#   dmgbuild -s scripts/dmg_settings.py -D app=build/Bubblegum.app "Bubblegum <version>" out.dmg
 # Window: 660×400, icons 128 px, app at (170, 180), Applications at (490, 180) — the
-# "DMG background 660×400 · Graphite" design. The background is optional: until
-# Resources/dmg/background.tiff is committed the window keeps the default white.
+# "DMG background 660×400 · Graphite" design, from Resources/dmg/background.tiff. If that file
+# is missing the window falls back to the default white instead of failing the build.
 import os.path
 
 app = defines.get("app", "build/Bubblegum.app")  # noqa: F821 (injected by dmgbuild)

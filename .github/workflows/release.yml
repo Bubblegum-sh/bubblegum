@@ -58,12 +58,24 @@ jobs:
             echo "::error::$GITHUB_SHA is not on main. Release from main only."
             exit 1
           fi
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "::error::Tag $TAG already exists. Bump AppVersion.version, or re-run the workflow of that tag."
-            exit 1
+          # A manual run tags main itself. If the tag is already there and points at this commit, an
+          # earlier attempt of this run got as far as tagging (a tag pushed with GITHUB_TOKEN starts no
+          # workflow of its own), so finish the release instead of failing; any other commit is an error.
+          NEEDS_TAG=false
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if TAGGED="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
+              if [ "$TAGGED" != "$GITHUB_SHA" ]; then
+                echo "::error::Tag $TAG already exists on $TAGGED, not $GITHUB_SHA. Bump AppVersion.version."
+                exit 1
+              fi
+              echo "Tag $TAG already points at $GITHUB_SHA; resuming that release."
+            else
+              NEEDS_TAG=true
+            fi
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "needs_tag=$NEEDS_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Toolchain
         run: |
@@ -124,7 +136,7 @@ jobs:
           rm -f "$NOTARY_KEY"
 
       - name: Tag main
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.version.outputs.needs_tag == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
