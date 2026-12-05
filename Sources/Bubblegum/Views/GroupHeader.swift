@@ -243,30 +243,3 @@ struct UngroupedHeader: View {
         .accessibilityAddTraits(.isHeader)
     }
 }
-
-/// "New group…" at the end of the group list.
-struct NewGroupButton: View {
-    @EnvironmentObject private var store: SessionStore
-    @Environment(\.theme) private var theme
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            store.showGroupSheet()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                Text("New group…").font(.system(size: 12))
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(hover ? theme.text2 : theme.text3)
-            .padding(.vertical, 7)
-            .padding(.horizontal, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .padding(.top, 4)
-        .help("Create a group")
-    }
-}

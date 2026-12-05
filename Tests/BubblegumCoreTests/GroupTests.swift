@@ -146,7 +146,6 @@ import Testing
             .group(id: side.id, count: 1, isOpen: true, needsAttention: false), .row(c.id),
             .group(id: work.id, count: 2, isOpen: true, needsAttention: false), .row(b.id), .row(a.id),
             .ungrouped(count: 1), .row(d.id),
-            .newGroup,
             .archivedToggle(count: 1, isOpen: true), .row(e.id),
         ])
         #expect(Set(items.map(\.id)).count == items.count)
@@ -254,7 +253,6 @@ import Testing
         // An archived session dropped onto a group moves (and is unarchived by the store).
         #expect(drop(.session(z.id), .group(id: work.id, count: 2, isOpen: true, needsAttention: false))?.action
                 == .moveSession(z.id, toGroup: work.id, before: nil))
-        #expect(drop(.session(a.id), .newGroup) == nil)
     }
 
     @Test func groupsReorderButStayAboveUngrouped() {

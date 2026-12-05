@@ -10,8 +10,6 @@ public enum SidebarItem: Equatable, Identifiable {
     /// Fixed "Ungrouped · N" heading below the user groups. Collapsible like a group;
     /// `needsAttention` is only set while it is collapsed.
     case ungrouped(count: Int, isOpen: Bool = true, needsAttention: Bool = false)
-    /// "New group…" button at the end of the group list.
-    case newGroup
     /// Fixed "Archived · N" heading at the bottom, shown even when empty.
     case archivedToggle(count: Int, isOpen: Bool)
     case row(UUID)
@@ -21,7 +19,6 @@ public enum SidebarItem: Equatable, Identifiable {
         case .label(let s): return "label:" + s
         case .group(let id, _, _, _): return "group:" + id.uuidString
         case .ungrouped: return "ungrouped"
-        case .newGroup: return "new-group"
         case .archivedToggle: return "archived-toggle"
         case .row(let id): return id.uuidString
         }
@@ -29,7 +26,7 @@ public enum SidebarItem: Equatable, Identifiable {
 }
 
 public enum SidebarLayout {
-    /// User groups (by order), then Ungrouped, the New group button, then Archived.
+    /// User groups (by order), then Ungrouped, then Archived. "New group…" is in the "+" menu (BUB-29).
     /// Rows inside a group follow `Session.order`; archived rows keep creation order.
     /// With a query set, a flat list of results instead (F-1).
     public static func items(sessions: [Session], groups: [SessionGroup] = [], query: String, archivedOpen: Bool,
@@ -54,7 +51,6 @@ public enum SidebarLayout {
         let looseAttention = !ungroupedOpen && loose.contains { $0.unread || $0.status == .waiting }
         items.append(.ungrouped(count: loose.count, isOpen: ungroupedOpen, needsAttention: looseAttention))
         if ungroupedOpen { items += loose.map { .row($0.id) } }
-        items.append(.newGroup)
 
         // Shown even when empty, like Ungrouped, so a session can always be dragged onto it.
         let archived = sessions.filter { $0.isArchived }
@@ -181,7 +177,7 @@ public enum SidebarDropRules {
             let lastRow = isOpen ? GroupOps.members(of: gid, in: sessions).last.map { SidebarItem.row($0.id).id } : nil
             return SidebarDrop(action: .moveGroup(id, before: next), mark: .lineBelow(lastRow ?? target.id))
 
-        case (.group(let id), .ungrouped), (.group(let id), .newGroup):
+        case (.group(let id), .ungrouped):
             return SidebarDrop(action: .moveGroup(id, before: nil), mark: .lineAbove(SidebarItem.ungrouped(count: 0).id))
 
         default:

@@ -12,9 +12,7 @@ struct SidebarView: View {
             // lights sit on the left of this row; WindowChrome centers them on it.
             HStack(spacing: 0) {
                 WindowDragArea()
-                IconButton(systemImage: "plus", label: "New session (⌘T)", size: 14) {
-                    store.showNewSessionSheet()
-                }
+                NewMenuButton()
             }
             .frame(height: 26)
             .padding(.top, 14)
@@ -140,8 +138,6 @@ struct SidebarView: View {
             }
         case .ungrouped(let count, let isOpen, let attention):
             UngroupedHeader(count: count, isOpen: isOpen, needsAttention: attention)
-        case .newGroup:
-            NewGroupButton()
         case .archivedToggle(let count, let isOpen):
             Button {
                 store.archivedOpen.toggle()
@@ -234,5 +230,46 @@ struct GroupLabel: View {
             .tracking(0.6)
             .foregroundStyle(theme.text3)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// BUB-29: the sidebar's "+" with a chevron, opening the New… menu. The shortcuts shown are the
+/// app menu's (AppCommands), so they work without opening this menu.
+struct NewMenuButton: View {
+    @EnvironmentObject private var store: SessionStore
+    @Environment(\.theme) private var theme
+    @State private var hover = false
+
+    var body: some View {
+        Menu {
+            Button { store.showNewSessionSheet() } label: { Label("New session…", systemImage: "plus") }
+                .keyboardShortcut("t", modifiers: .command)
+            Button { store.startQuickSession() } label: { Label("Quick session", systemImage: "bolt") }
+                .keyboardShortcut("n", modifiers: .command)
+            Button { store.showNewSessionSheet(terminal: true) } label: { Label("Terminal session", systemImage: "terminal") }
+                .keyboardShortcut("t", modifiers: [.command, .option])
+            Divider()
+            Button { store.showGroupSheet() } label: { Label("New group…", systemImage: "folder.badge.plus") }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(theme.text2)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(theme.text3)
+            }
+            .frame(width: 36, height: 26)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover ? theme.text3.opacity(0.18) : .clear))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hover = $0 }
+        .help("New…")
+        .accessibilityLabel("New…")
     }
 }

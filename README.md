@@ -42,7 +42,7 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 <br>
 
 - **Claude Code, Codex or Gemini CLI.** Bubblegum finds the CLIs installed in your zsh environment and checks that you're signed in. Pick a default provider in Settings › Providers, or another Ready one for each new session in the New session sheet. The sidebar footer shows which providers are installed (`cl` / `cx` / `gm`) and which one the current session uses.
-- **Terminal sessions.** Start a plain login shell in a folder (⇧⌘T, or Quick terminal). Run `claude`, `codex` or `gemini` in it and the session picks up that agent's status, notifications and model until the agent exits. When you `/exit` an agent session, it stays open as a terminal instead of ending.
+- **Terminal sessions.** Start a plain login shell in a folder (⌥⌘T, or Quick terminal). Run `claude`, `codex` or `gemini` in it and the session picks up that agent's status, notifications and model until the agent exits. When you `/exit` an agent session, it stays open as a terminal instead of ending.
 - **Many sessions, one window.** Each session keeps running while you switch; scrollback stays intact.
 - **Live status for every provider.** Working, Needs you, Your turn, Ended: in the sidebar and the header, from Claude Code and Gemini hooks and from what Codex reports to the terminal.
 - **Notifications and a Dock badge** when a session you're not looking at finishes or needs an answer.
