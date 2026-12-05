@@ -4,16 +4,16 @@ import BubblegumCore
 // BUB-34: dictation in the terminal. Laid over the terminal view in its own coordinates
 // (top-left origin, one cell = `cursor.cell`), so it follows every TUI redraw.
 
-/// Over the terminal: the mic pill at the right end of the prompt line, live text at the
-/// cursor and the plate above it.
+/// Over the terminal, in the "At the cursor" style: live text at the cursor and the plate
+/// above it.
 struct DictationInlineLayer: View {
     let sessionId: UUID
     @EnvironmentObject private var dictation: DictationController
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
 
-    /// Cells kept free at the right of the prompt line for the pill.
-    static let pillCells = 12
+    /// Cells kept free at the right end of the prompt line by inline text.
+    static let rightCells = 1
 
     var body: some View {
         GeometryReader { geo in
@@ -28,12 +28,11 @@ struct DictationInlineLayer: View {
                             .allowsHitTesting(false)
                         plate(c)
                     }
-                    pill(c, width: geo.size.width)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
         }
-        .allowsHitTesting(settings.dictationEnabled && dictation.cursor?.inPrompt == true)
+        .allowsHitTesting(showsInline)
     }
 
     private var showsInline: Bool {
@@ -44,21 +43,10 @@ struct DictationInlineLayer: View {
         }
     }
 
-    // MARK: Mic pill
-
-    private func pill(_ c: TerminalCursor, width: CGFloat) -> some View {
-        let right = min(width, CGFloat(c.cols) * c.cell.width) - c.cell.width
-        let height = max(c.cell.height + 6, 22)
-        return MicPill(listening: dictation.isListening, height: height) { dictation.micPillClicked() }
-            .fixedSize()
-            .alignmentGuide(.leading) { d in d.width - right }
-            .alignmentGuide(.top) { d in d.height / 2 - (CGFloat(c.row) + 0.5) * c.cell.height }
-    }
-
     // MARK: Live text
 
     private func liveText(_ c: TerminalCursor, font: NSFont, width: CGFloat) -> some View {
-        let usable = min(c.cols, Int(width / max(c.cell.width, 1))) - Self.pillCells
+        let usable = min(c.cols, Int(width / max(c.cell.width, 1))) - Self.rightCells
         let lines = DictationLayout.wrap(final: dictation.transcript.final, volatile: dictation.transcript.volatile,
                                          firstLineCells: max(usable - c.col, 4), lineCells: max(usable - c.inputCol, 8))
         let available = max(c.rows - c.row, 1)
@@ -110,34 +98,114 @@ struct DictationInlineLayer: View {
     }
 }
 
-/// The pill at the end of the prompt line: `🎙 ⌥Space`. While listening the mic is filled;
-/// the panel (or the plate) carries Insert, so there is only one Insert on screen.
-private struct MicPill: View {
-    let listening: Bool
-    let height: CGFloat
-    let action: () -> Void
+/// The round dictation mic: outline when idle, filled while listening. ⌥Space is
+/// in its tooltip; Insert lives in the panel (or the plate).
+/// BUB-34: a thin bar under the terminal, like the session header above it, with the
+/// dictation pill at its right end. Outside the terminal, so it never covers text.
+struct DictationBar: View {
+    @EnvironmentObject private var dictation: DictationController
+    @Environment(\.theme) private var theme
+
+    static let height: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Spacer()
+            if dictation.isListening || dictation.phase == .finishing {
+                ListeningPill()
+            } else {
+                IdlePill()
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: Self.height)
+        .background(theme.windowC)
+        .overlay(alignment: .top) { Rectangle().fill(theme.borderC).frame(height: 1) }
+    }
+}
+
+private enum PillMetrics {
+    static let height: CGFloat = 28
+}
+
+/// Idle: `🎙 ········ EN` in a pink outline. The mic and dots start dictation; EN picks the
+/// language.
+private struct IdlePill: View {
+    @EnvironmentObject private var dictation: DictationController
     @Environment(\.theme) private var theme
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: listening ? "mic.fill" : "mic").foregroundStyle(theme.accentTextC)
-                Text("⌥Space").foregroundStyle(theme.text3)
+        HStack(spacing: 8) {
+            Button { dictation.micPillClicked() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "mic")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accentTextC)
+                    HStack(spacing: 3) {
+                        ForEach(0..<8, id: \.self) { _ in
+                            Circle().fill(theme.text3.opacity(0.7)).frame(width: 2.5, height: 2.5)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.leading, 8)
-            .padding(.trailing, 9)
-            .frame(height: height)
-            .background(Capsule().fill(hover ? theme.text3.opacity(0.18) : theme.terminalC))
-            .overlay(Capsule().stroke(theme.accentTextC, lineWidth: 1))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .help("Dictate (⌥Space)")
+            .accessibilityLabel("Dictate")
+            LanguageChip(compact: true)
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 11)
+        .padding(.trailing, 4)
+        .frame(height: PillMetrics.height)
+        .background(Capsule().fill(theme.accentC.opacity(hover ? 0.08 : 0)))
+        .overlay(Capsule().strokeBorder(theme.accentTextC, lineWidth: 1))
         .onHover { hover = $0 }
-        .help(listening ? "Stop and insert (⌥Space)" : "Dictate (⌥Space)")
-        .accessibilityLabel(listening ? "Stop and insert dictation" : "Dictate")
-        .accessibilityAddTraits(listening ? [.isSelected] : [])
+    }
+}
+
+/// Listening: recording dot, waveform, elapsed time, and `↩ Insert`.
+private struct ListeningPill: View {
+    @EnvironmentObject private var dictation: DictationController
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PulsingDot(size: 8)
+            Waveform(level: dictation.level, bars: 9, height: 16, barWidth: 2.5)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(Self.elapsed(since: dictation.listeningSince, now: context.date))
+                    .monospacedDigit()
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(theme.text1)
+            Button { dictation.insert() } label: {
+                (Text(Image(systemName: "return")) + Text(" Insert"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.shortcutBadgeOnAccentC)
+                    .padding(.horizontal, 9)
+                    .frame(height: PillMetrics.height - 8)
+                    .background(Capsule().fill(theme.accentC))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(dictation.phase == .finishing)
+            .help("Stop and insert (⌥Space) · Esc cancels")
+            .accessibilityLabel("Insert dictation")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(height: PillMetrics.height)
+        .background(Capsule().fill(theme.accentC.opacity(0.1)))
+        .overlay(Capsule().strokeBorder(theme.accentTextC, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Listening")
+    }
+
+    static func elapsed(since start: Date?, now: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(start ?? now)))
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 
@@ -298,15 +366,11 @@ struct DictationPanelLayer: View {
             transcriptText
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
             HStack(spacing: 12) {
-                Waveform(level: dictation.level, bars: 14, height: 22, barWidth: 3)
                 (Text(dictation.holding ? "Release " : "Press ") + Text("⌥Space").foregroundColor(theme.text2).bold()
                  + Text(" to insert · ") + Text("Esc").foregroundColor(theme.text2).bold() + Text(" to cancel"))
                     .font(.system(size: 11))
                     .foregroundStyle(theme.text3)
                 Spacer()
-                Button("Insert") { dictation.insert() }
-                    .buttonStyle(AccentButtonStyle())
-                    .disabled(dictation.phase == .finishing)
             }
             .padding(.top, 10)
             .overlay(alignment: .top) { Rectangle().fill(theme.borderC).frame(height: 1) }

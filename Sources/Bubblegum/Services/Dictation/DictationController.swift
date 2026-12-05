@@ -75,6 +75,8 @@ final class DictationController: ObservableObject {
     }
     /// ⌥Space is held down (hold mode): the hint says "release ⌥Space to insert".
     @Published private(set) var holding = false
+    /// When the current take started listening, for the timer on the bar.
+    @Published private(set) var listeningSince: Date?
     /// Bumped on every start or cancel, so a slow start that was cancelled meanwhile stops.
     private var runToken = 0
     private var cursorTimer: Timer?
@@ -194,6 +196,7 @@ final class DictationController: ObservableObject {
             })
             guard token == runToken else { engine.cancel(); return }
             phase = .listening
+            listeningSince = Date()
             scheduleCursorTimer(enabled: true)
         } catch {
             guard token == runToken else { return }
@@ -222,6 +225,7 @@ final class DictationController: ObservableObject {
         let target = targetId
         engine = nil
         phase = .idle
+        listeningSince = nil
         level = 0
         transcript = DictationTranscript()
         guard !text.isEmpty, let target, let view = store.terminals.view(for: target), store.terminals.isRunning(target) else {
@@ -247,6 +251,7 @@ final class DictationController: ObservableObject {
         pressedAt = nil
         let wasActive = phase != .idle
         phase = .idle
+        listeningSince = nil
         level = 0
         transcript = DictationTranscript()
         if wasActive { store.focusTerminal() }
@@ -372,7 +377,7 @@ final class DictationController: ObservableObject {
 
     // MARK: Cursor tracking
 
-    /// Every frame while dictating; a few times a second otherwise, for the mic pill.
+    /// Every frame while dictating; a few times a second otherwise.
     private func scheduleCursorTimer(enabled: Bool) {
         cursorTimer?.invalidate()
         cursorTimer = nil

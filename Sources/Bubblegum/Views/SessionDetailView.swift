@@ -3,7 +3,11 @@ import SwiftUI
 import BubblegumCore
 
 struct SessionDetailView: View {
+    /// Space between the terminal text and the window on the left and right.
+    static let terminalInset: CGFloat = 22
+
     @EnvironmentObject private var store: SessionStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
     @State private var branchOpen = false
 
@@ -24,10 +28,10 @@ struct SessionDetailView: View {
                         holdFocus: store.renamingId != nil || store.renamingGroupId != nil,
                         registry: store.terminals
                     )
-                    // BUB-34: mic pill and live dictation, in the terminal's own coordinates.
+                    // BUB-34: live dictation at the cursor, in the terminal's own coordinates.
                     .overlay(alignment: .topLeading) { DictationInlineLayer(sessionId: s.id) }
                     .padding(.top, 18)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, Self.terminalInset)
                     .padding(.bottom, s.status == .ended ? 64 : 16)
                     .accessibilityLabel("Terminal")
 
@@ -39,6 +43,10 @@ struct SessionDetailView: View {
                 } else {
                     emptyState
                 }
+            }
+
+            if settings.dictationEnabled, let s = store.selected, s.status != .ended {
+                DictationBar()
             }
         }
         .overlayPreferenceValue(BranchPillAnchorKey.self) { branchSwitcher($0) }
