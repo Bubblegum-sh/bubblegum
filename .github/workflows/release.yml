@@ -1,0 +1,152 @@
+# Release (BUB-32): build, sign with Developer ID, notarize, and publish the DMG to GitHub Releases.
+#
+# Two ways to start it:
+#   • push a tag:   git tag v0.7.0-alpha && git push origin v0.7.0-alpha
+#   • Actions → Release → Run workflow (on main): tags main as v<AppVersion.version> and releases it.
+# Either way the tag must equal "v" + AppVersion.version and point at a commit on main.
+#
+# Secrets (in the "release" environment):
+#   DEVELOPER_ID_P12           base64 of the Developer ID Application certificate + private key (.p12)
+#   DEVELOPER_ID_P12_PASSWORD  its export password
+#   ASC_KEY_P8                 App Store Connect API key (contents of AuthKey_XXXX.p8)
+#   ASC_KEY_ID                 its Key ID
+#   ASC_ISSUER_ID              the Issuer ID
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Mark as pre-release (then releases/latest — the README's download link — skips it)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and tag
+        id: version
+        run: |
+          VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/BubblegumCore/AppVersion.swift)"
+          [ -n "$VERSION" ] || { echo "::error::Could not read AppVersion.version"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$VERSION"
+          fi
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match AppVersion.version $VERSION. Bump Sources/BubblegumCore/AppVersion.swift first."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main. Release from main only."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists. Bump AppVersion.version, or re-run the workflow of that tag."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Import Developer ID certificate
+        id: keychain
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -t cert -f pkcs12 -T /usr/bin/codesign
+          # Apple's Developer ID G2 intermediate: without it the identity isn't valid for code signing.
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # Sign by SHA-1, so the identity's display name doesn't need to be a secret.
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*\([0-9A-F]\{40\}\) "Developer ID Application.*/\1/p' | head -1)"
+          [ -n "$IDENTITY" ] || { echo "::error::No 'Developer ID Application' identity in the .p12"; security find-identity -v -p codesigning "$KEYCHAIN"; exit 1; }
+          echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
+          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign Bubblegum.app
+        env:
+          SIGN_IDENTITY: ${{ steps.keychain.outputs.identity }}
+        run: |
+          scripts/build-app.sh release
+          APP=build/Bubblegum.app
+          ARCHS="$(lipo -archs "$APP/Contents/MacOS/Bubblegum")"
+          echo "Architectures: $ARCHS"
+          case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::Expected a universal binary, got: $ARCHS"; exit 1 ;; esac
+          codesign --verify --strict --verbose=2 "$APP"
+          codesign -d --entitlements - --verbose=2 "$APP" 2>&1 | grep -E "Authority|flags|TeamIdentifier|audio-input"
+          if codesign -d --entitlements - "$APP" 2>/dev/null | grep -q get-task-allow; then
+            echo "::error::get-task-allow is set; notarization would reject it"; exit 1
+          fi
+
+      - name: Build, sign and notarize the DMG
+        env:
+          SIGN_IDENTITY: ${{ steps.keychain.outputs.identity }}
+          SKIP_BUILD: "1"
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          export NOTARY_KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$NOTARY_KEY"
+          scripts/make-dmg.sh
+          rm -f "$NOTARY_KEY"
+
+      - name: Tag main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Bubblegum ${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ inputs.prerelease == true }}
+          fail_on_unmatched_files: true
+          files: |
+            build/Bubblegum-${{ steps.version.outputs.version }}.dmg
+            build/Bubblegum-${{ steps.version.outputs.version }}.dmg.sha256
+            build/Bubblegum.dmg
+            build/Bubblegum.dmg.sha256
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          [ -n "${{ steps.keychain.outputs.keychain }}" ] && security delete-keychain "${{ steps.keychain.outputs.keychain }}" || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8"
