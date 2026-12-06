@@ -2,7 +2,9 @@
 #
 # Two ways to start it:
 #   • push a tag:   git tag v0.7.0-alpha && git push origin v0.7.0-alpha
-#   • Actions → Release → Run workflow (on main): tags main as v<AppVersion.version> and releases it.
+#   • Actions → Release → Run workflow (on main), optionally with a version such as 0.7.0-alpha: the
+#     workflow commits "Bump version to …" to main (AppVersion.swift + Info.plist, build number + 1),
+#     tags that commit and releases it. Leave the version empty to release AppVersion.version as is.
 # Either way the tag must equal "v" + AppVersion.version and point at a commit on main.
 #
 # Secrets (in the "release" environment):
@@ -18,6 +20,11 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to release, e.g. 0.7.0-alpha (bumped and committed to main). Empty: release AppVersion.version as is"
+        type: string
+        required: false
+        default: ""
       prerelease:
         description: "Mark as pre-release (then releases/latest — the README's download link — skips it)"
         type: boolean
@@ -36,9 +43,44 @@ jobs:
     environment: release
     timeout-minutes: 60
     steps:
+      # A manual run releases the tip of main (so a re-run picks up the bump commit an earlier attempt pushed).
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
           fetch-depth: 0
+
+      - name: Bump version
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "::error::Run the release from main, not $GITHUB_REF_NAME."; exit 1
+          fi
+          NEW="${INPUT_VERSION#v}"
+          if ! [[ "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version '$INPUT_VERSION' is not like 1.2.3 or 1.2.3-alpha."; exit 1
+          fi
+          FILE=Sources/BubblegumCore/AppVersion.swift
+          CURRENT="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$FILE")"
+          if [ "$NEW" = "$CURRENT" ]; then
+            echo "AppVersion.version is already $NEW (an earlier attempt bumped it); nothing to commit."
+            exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then
+            echo "::error::Tag v$NEW already exists. Pick a new version."; exit 1
+          fi
+          BUILD="$(sed -n 's/.*static let build = "\(.*\)".*/\1/p' "$FILE")"
+          BUILD=$((BUILD + 1))
+          sed -i '' -e "s/static let version = \".*\"/static let version = \"$NEW\"/" \
+                    -e "s/static let build = \".*\"/static let build = \"$BUILD\"/" "$FILE"
+          perl -0pi -e "s|(<key>CFBundleShortVersionString</key>\s*<string>)[^<]*|\${1}$NEW|; s|(<key>CFBundleVersion</key>\s*<string>)[^<]*|\${1}$BUILD|" Resources/Info.plist
+          git diff --stat
+          [ "$(git diff --name-only | wc -l)" -eq 2 ] || { echo "::error::Expected AppVersion.swift and Info.plist to change"; git diff; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump version to $NEW (build $BUILD)"
+          git push origin HEAD:main
 
       - name: Resolve version and tag
         id: version
@@ -54,8 +96,9 @@ jobs:
             echo "::error::Tag $TAG does not match AppVersion.version $VERSION. Bump Sources/BubblegumCore/AppVersion.swift first."
             exit 1
           fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_SHA is not on main. Release from main only."
+          SHA="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main. Release from main only."
             exit 1
           fi
           # A manual run tags main itself. If the tag is already there and points at this commit, an
@@ -64,11 +107,11 @@ jobs:
           NEEDS_TAG=false
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             if TAGGED="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
-              if [ "$TAGGED" != "$GITHUB_SHA" ]; then
-                echo "::error::Tag $TAG already exists on $TAGGED, not $GITHUB_SHA. Bump AppVersion.version."
+              if [ "$TAGGED" != "$SHA" ]; then
+                echo "::error::Tag $TAG already exists on $TAGGED, not $SHA. Run the release with a new version."
                 exit 1
               fi
-              echo "Tag $TAG already points at $GITHUB_SHA; resuming that release."
+              echo "Tag $TAG already points at $SHA; resuming that release."
             else
               NEEDS_TAG=true
             fi
@@ -76,6 +119,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "needs_tag=$NEEDS_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Toolchain
         run: |
@@ -139,8 +183,9 @@ jobs:
         if: steps.version.outputs.needs_tag == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
         run: |
-          git tag "$TAG" "$GITHUB_SHA"
+          git tag "$TAG" "$SHA"
           git push origin "refs/tags/$TAG"
 
       - name: Publish GitHub Release

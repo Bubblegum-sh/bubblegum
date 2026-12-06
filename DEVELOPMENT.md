@@ -75,10 +75,15 @@ SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" NOTARY_PROFILE=bubbl
 
 ## Releasing
 
-`.github/workflows/release.yml` builds, signs, notarizes and publishes a release. Bump `version` and `build` in
-`Sources/BubblegumCore/AppVersion.swift` and merge that to `main`, then either push a tag
-(`git tag v0.7.0-alpha && git push origin v0.7.0-alpha`) or run **Actions › Release › Run workflow** on `main`, which
-creates the tag itself. The tag must equal `v` + `AppVersion.version` and point at a commit on `main`.
+`.github/workflows/release.yml` builds, signs, notarizes and publishes a release. The usual way: **Actions › Release ›
+Run workflow** on `main` with a **version** such as `0.7.0-alpha`. The workflow sets `version` (and `build` + 1) in
+`Sources/BubblegumCore/AppVersion.swift` and `Resources/Info.plist`, pushes a "Bump version to …" commit to `main`,
+tags it and releases it. If a run fails after the bump, re-run it (or run it again with the same version): it finds the
+version already bumped and carries on.
+
+Leave the version empty to release what `AppVersion.version` already says. You can also bump by hand, merge to `main`
+and push a tag (`git tag v0.7.0-alpha && git push origin v0.7.0-alpha`). The tag must equal `v` + `AppVersion.version`
+and point at a commit on `main`.
 
 The release carries `Bubblegum-<version>.dmg` and `Bubblegum.dmg` (the README's download link, through
 `releases/latest`), each with a `.sha256`. Leave **pre-release** off: `releases/latest` skips pre-releases.
