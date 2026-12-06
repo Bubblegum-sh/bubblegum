@@ -18,6 +18,9 @@ public enum SessionStatus: String, Equatable, Sendable, CaseIterable {
     case shell
     /// BUB-19: a terminal session's shell is running a command (not an agent).
     case running
+    /// BUB-21: the session's folder is gone (deleted, moved, or on a drive that isn't connected),
+    /// so nothing was started. The session and its conversation are kept.
+    case folderMissing
 
     public var label: String {
         switch self {
@@ -29,6 +32,7 @@ public enum SessionStatus: String, Equatable, Sendable, CaseIterable {
         case .ended: return "Ended"
         case .shell: return "Shell"
         case .running: return "Running"
+        case .folderMissing: return "Folder not found"
         }
     }
 
@@ -36,7 +40,7 @@ public enum SessionStatus: String, Equatable, Sendable, CaseIterable {
     public var isRunning: Bool {
         switch self {
         case .starting, .working, .waiting, .idle, .shell, .running: return true
-        case .paused, .ended: return false
+        case .paused, .ended, .folderMissing: return false
         }
     }
 }
@@ -84,6 +88,11 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     public var foregroundCommand: String?
     /// How the process ended, while `status` is `.ended`.
     public var exitCode: Int32?
+    /// BUB-21: the folder disappeared while the session runs. It keeps running; the header warns.
+    public var folderGone: Bool = false
+    /// BUB-21: a one-off note shown above the terminal until dismissed ("started a new
+    /// conversation here").
+    public var notice: String?
 
     enum CodingKeys: String, CodingKey {
         // Files written before pinning was removed may still contain "isPinned"; it is ignored.
@@ -209,9 +218,35 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         status = .shell
     }
 
+    /// BUB-21: the session now lives in `newDirectory` (Locate folder…). Returns false when its
+    /// saved conversation can't follow it there: Gemini CLI keeps conversations per project folder,
+    /// so it starts a new one. Claude Code and Codex find a conversation by its id from any folder.
+    /// A Codex session whose conversation id never arrived starts fresh (its id must be looked up
+    /// in the old folder before calling this).
+    @discardableResult
+    public mutating func relocate(to newDirectory: String) -> Bool {
+        directory = newDirectory
+        folderGone = false
+        if status == .folderMissing { status = .paused }
+        guard !isTerminal else { return true } // a fresh shell every time; nothing to continue
+        switch provider {
+        case .gemini:
+            let had = providerSessionId != nil
+            providerSessionId = nil
+            launchedAt = nil
+            return !had
+        case .codex where providerSessionId == nil:
+            launchedAt = nil
+            return true
+        default:
+            return true
+        }
+    }
+
     /// A terminal session's subtitle while no agent runs in it.
     private var shellSubtitle: String {
         switch status {
+        case .folderMissing: return "Folder not found · " + displayPath
         case .ended: return "Shell exited"
         case .paused: return "Paused · " + displayPath
         case .running: return foregroundCommand ?? "Running · " + displayPath
@@ -224,12 +259,14 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
     /// BUB-30: the state word a sidebar row shows after the provider ("Claude · Working").
     /// nil while no agent runs in a terminal session: that row shows just "Terminal".
     public var rowStatus: String? {
+        if status == .folderMissing { return "Folder not found" }
         if isTerminal && activeAgent == nil { return nil }
         switch status {
         case .starting, .working, .running: return "Working"
         case .waiting: return "Needs your action"
         case .idle, .shell: return unread ? "Updated" : "Active"
         case .paused, .ended: return "Stopped"
+        case .folderMissing: return "Folder not found"
         }
     }
 
@@ -249,6 +286,7 @@ public struct Session: Identifiable, Equatable, Codable, Sendable {
         case .ended: return "Session ended"
         case .shell: return displayPath
         case .running: return "Running · " + displayPath
+        case .folderMissing: return "Folder not found · " + displayPath
         }
     }
 

@@ -84,6 +84,10 @@ final class SessionStore: ObservableObject {
     private var mouseDownMonitor: Any?
     /// BUB-19: polls terminal sessions' foreground process (Running status, agent exit fallback).
     private var foregroundTimer: Timer?
+    /// BUB-21: checks every session's folder every few seconds.
+    private var folderTimer: Timer?
+    /// A folder check is still running (a stalled network drive must not pile them up).
+    private var folderCheckInFlight = false
     /// The last foreground process group seen per terminal session, and what it runs.
     private var foregroundSeen: [UUID: (pid: pid_t, command: ForegroundProcess.Command?)] = [:]
 
@@ -150,6 +154,10 @@ final class SessionStore: ObservableObject {
         foregroundTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollForeground() }
         }
+        folderTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkFolders() }
+        }
+        checkFolders()
 
         refreshHookState()
         let key = "didOfferHookInstall"
@@ -361,13 +369,19 @@ final class SessionStore: ObservableObject {
 
     private func open(_ id: UUID) {
         guard let s = session(id) else { return }
-        if s.status == .paused || (s.status.isRunning && !terminals.isRunning(id)) {
+        if s.status == .paused || s.status == .folderMissing || (s.status.isRunning && !terminals.isRunning(id)) {
             launch(id, resume: true)
         }
     }
 
     private func launch(_ id: UUID, resume requested: Bool) {
         guard let s = session(id) else { return }
+        // BUB-21: nothing starts without its folder, and nothing about the session changes (a
+        // "New session" here must not drop the link to its saved conversation).
+        guard SessionFolder.state(of: s.directory) == .present else {
+            folderMissing(id)
+            return
+        }
         // Resume only a conversation the CLI actually saved (a session that never got a message
         // has none, and `--resume` would fail on it). Claude and Gemini get a new conversation's
         // id up front (`--session-id`); Codex reports its id through its SessionStart hook.
@@ -698,6 +712,118 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    // MARK: Missing folder (BUB-21)
+
+    /// The folder isn't there: a running session keeps running (the header warns); otherwise
+    /// the session shows Folder not found instead of a terminal.
+    private func folderMissing(_ id: UUID) {
+        guard let s = session(id) else { return }
+        if terminals.isRunning(id) {
+            if !s.folderGone { mutate(id) { $0.folderGone = true } }
+            return
+        }
+        terminals.remove(id)
+        foregroundSeen[id] = nil
+        mutate(id) {
+            $0.status = .folderMissing
+            $0.folderGone = false
+            $0.activeAgent = nil
+            $0.foregroundCommand = nil
+        }
+    }
+
+    /// "Try again": the folder may be back (a drive was reconnected).
+    func retryFolder(_ id: UUID) {
+        launch(id, resume: true)
+        persist()
+    }
+
+    /// "Locate folder…": the session (and, if the user agrees, the other sessions from the same
+    /// folder) now uses the folder picked. A stopped session starts there, continuing its
+    /// conversation when the CLI can; a running one keeps running.
+    func locateFolder(_ id: UUID) {
+        guard let s = session(id) else { return }
+        let old = s.directory
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.prompt = "Use Folder"
+        panel.message = "Where is “\(SessionNaming.defaultName(for: old))” now? “\(s.name)” will use the folder you choose."
+        if let start = SessionFolder.nearestExistingAncestor(of: old) { panel.directoryURL = URL(fileURLWithPath: start) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let new = url.path
+        guard !SessionFolder.same(new, old) else {
+            retryFolder(id)
+            return
+        }
+
+        var ids = [id]
+        let siblings = sessions.filter { $0.id != id && SessionFolder.same($0.directory, old) }
+        if !siblings.isEmpty {
+            let alert = NSAlert()
+            let count = siblings.count == 1 ? "1 other session" : "\(siblings.count) other sessions"
+            alert.messageText = "Use this folder for \(count) too?"
+            alert.informativeText = "\(count.prefix(1).uppercased() + count.dropFirst()) also used \(Session.abbreviate(old))."
+            alert.addButton(withTitle: "Update All")
+            alert.addButton(withTitle: "Only “\(s.name)”")
+            if alert.runModal() == .alertFirstButtonReturn { ids += siblings.map(\.id) }
+        }
+
+        for sid in ids { relocate(sid, to: new) }
+        if id == selectedId { git.track(new) }
+        if recents.prune() { saveRecents() }
+        if !terminals.isRunning(id) { launch(id, resume: true) }
+        persist()
+    }
+
+    private func relocate(_ id: UUID, to directory: String) {
+        guard var s = session(id) else { return }
+        // A Codex conversation whose id never arrived is found by its folder: look in the old one.
+        if !s.isTerminal, s.provider == .codex, s.providerSessionId == nil, let launched = s.launchedAt {
+            let claimed = Set(sessions.filter { $0.id != id }.compactMap(\.providerSessionId))
+            s.providerSessionId = CodexSessions.find(directory: s.directory, launchedAt: launched, excluding: claimed, paths: paths)
+        }
+        if !s.relocate(to: directory) {
+            s.notice = "\(s.provider.descriptor.fullName) can’t continue a conversation from another folder, "
+                + "so a new one starts in \(Session.abbreviate(directory)). The old one is still saved."
+        }
+        mutate(id) { $0 = s }
+    }
+
+    func dismissNotice(_ id: UUID) {
+        mutate(id) { $0.notice = nil }
+    }
+
+    /// Every few seconds, off the main thread (a stalled network drive must not freeze the app):
+    /// a stopped session whose folder is gone shows Folder not found; a running one gets the
+    /// header warning, cleared when the folder is back.
+    private func checkFolders() {
+        guard !folderCheckInFlight else { return }
+        let dirs = Set(sessions.map(\.directory))
+        guard !dirs.isEmpty else { return }
+        folderCheckInFlight = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let missing = Set(dirs.filter { SessionFolder.state(of: $0) != .present })
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.applyFolderCheck(missing: missing) }
+            }
+        }
+    }
+
+    private func applyFolderCheck(missing: Set<String>) {
+        folderCheckInFlight = false
+        for s in sessions {
+            let gone = missing.contains(s.directory)
+            if s.status.isRunning {
+                if s.folderGone != gone { mutate(s.id) { $0.folderGone = gone } }
+            } else if gone && (s.status == .paused || s.status == .ended) {
+                mutate(s.id) { $0.status = .folderMissing }
+            }
+        }
+    }
+
     // MARK: Export
 
     /// Saves the session's whole conversation as Markdown (from Claude Code's transcript).
@@ -892,8 +1018,11 @@ final class SessionStore: ObservableObject {
 
     private func processExited(_ id: UUID, exitCode: Int32?) {
         foregroundSeen[id] = nil
+        let folderGone = session(id).map { SessionFolder.state(of: $0.directory) != .present } ?? false
         mutate(id) {
-            $0.status = .ended
+            // BUB-21: it ended because (or after) its folder went away: say that, not "Ended".
+            $0.status = folderGone ? .folderMissing : .ended
+            $0.folderGone = false
             $0.exitCode = exitCode
             $0.activeAgent = nil
             $0.foregroundCommand = nil
@@ -988,6 +1117,7 @@ final class SessionStore: ObservableObject {
 
     func shutdown() {
         foregroundTimer?.invalidate()
+        folderTimer?.invalidate()
         persist()
         watcher?.stop()
         terminals.terminateAll()

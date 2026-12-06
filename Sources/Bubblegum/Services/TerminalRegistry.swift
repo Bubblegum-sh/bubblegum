@@ -69,7 +69,9 @@ final class TerminalController: NSObject, LocalProcessTerminalViewDelegate {
             args: LaunchCommand.arguments(provider: provider, directory: directory, mode: mode),
             environment: LaunchCommand.environment(sessionId: sessionId),
             execName: nil,
-            currentDirectory: FileManager.default.fileExists(atPath: directory) ? directory : NSHomeDirectory()
+            // BUB-21: never another folder: the store checks the folder before starting, and a
+            // terminal silently opened in ~ would look like the project.
+            currentDirectory: directory
         )
     }
 
