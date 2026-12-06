@@ -20,7 +20,9 @@ struct SessionDetailView: View {
 
             ZStack(alignment: .bottom) {
                 theme.terminalC
-                if let s = store.selected {
+                if let s = store.selected, s.status == .folderMissing {
+                    FolderMissingView(session: s)
+                } else if let s = store.selected {
                     TerminalHost(
                         sessionId: s.id,
                         status: s.status,
@@ -30,7 +32,7 @@ struct SessionDetailView: View {
                     )
                     // BUB-34: live dictation at the cursor, in the terminal's own coordinates.
                     .overlay(alignment: .topLeading) { DictationInlineLayer(sessionId: s.id) }
-                    .padding(.top, 18)
+                    .padding(.top, s.notice == nil ? 18 : 64)
                     .padding(.horizontal, Self.terminalInset)
                     .padding(.bottom, s.status == .ended ? 64 : 16)
                     .accessibilityLabel("Terminal")
@@ -40,12 +42,16 @@ struct SessionDetailView: View {
                     } else {
                         DictationPanelLayer()
                     }
+                    if let notice = s.notice {
+                        NoticeBar(text: notice) { store.dismissNotice(s.id) }
+                            .frame(maxHeight: .infinity, alignment: .top)
+                    }
                 } else {
                     emptyState
                 }
             }
 
-            if settings.dictationEnabled, let s = store.selected, s.status != .ended {
+            if settings.dictationEnabled, let s = store.selected, s.status != .ended, s.status != .folderMissing {
                 DictationBar()
             }
         }
@@ -108,11 +114,15 @@ struct SessionDetailView: View {
                             GroupChip(group: g, sessionId: s.id)
                         }
                     }
-                    Text(pathLine(s))
-                        .font(TFFont.path)
-                        .foregroundStyle(theme.text2)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if s.status == .folderMissing || s.folderGone {
+                        folderWarning(s)
+                    } else {
+                        Text(pathLine(s))
+                            .font(TFFont.path)
+                            .foregroundStyle(theme.text2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
                 .layoutPriority(1)
                 WindowDragArea().frame(maxWidth: .infinity)
@@ -133,6 +143,27 @@ struct SessionDetailView: View {
         }
         .padding(.leading, 18)
         .padding(.trailing, 18)
+    }
+
+    /// BUB-21: "⚠ Folder not found · ~/code/api". While the session still runs, its commands
+    /// fail: say so, and offer to point it at the folder's new place.
+    private func folderWarning(_ s: Session) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 9))
+            Text("Folder not found · " + s.displayPath + (s.folderGone ? " · commands here will fail" : ""))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if s.folderGone {
+                Button("Locate Folder…") { store.locateFolder(s.id) }
+                    .buttonStyle(.link)
+                    .font(TFFont.path)
+            }
+        }
+        .font(TFFont.path)
+        .foregroundStyle(theme.statusC(.folderMissing))
+        .help(s.folderGone ? "The folder was moved or deleted while this session runs" : "The session's folder isn't there")
+        .accessibilityElement(children: .combine)
     }
 
     private func pathLine(_ s: Session) -> String {
@@ -296,6 +327,93 @@ private struct Burst: Shape {
             p.addLine(to: CGPoint(x: c.x + outer * cos(a), y: c.y + outer * sin(a)))
         }
         return p
+    }
+}
+
+/// BUB-21: in place of the terminal when the session's folder is gone. Nothing was started.
+struct FolderMissingView: View {
+    let session: Session
+    @EnvironmentObject private var store: SessionStore
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder.badge.questionmark")
+                    .font(.system(size: 20))
+                    .foregroundStyle(theme.statusC(.folderMissing))
+                Text("Folder not found")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.text1)
+            }
+            Text(session.displayPath)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(theme.text1)
+                .textSelection(.enabled)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Text(SessionFolder.explanation(for: SessionFolder.state(of: session.directory)) + " " + conversationNote)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Locate Folder…") { store.locateFolder(session.id) }
+                    .keyboardShortcut(.defaultAction)
+                    .help("Choose where the folder is now; the session continues there")
+                Button("Try Again") { store.retryFolder(session.id) }
+                    .help("Check again, e.g. after reconnecting a drive")
+                Spacer().frame(width: 12)
+                if canExport {
+                    Button("Export…") { store.exportSession(session.id) }
+                        .help("Save the conversation as Markdown")
+                }
+                Button(session.isArchived ? "Unarchive" : "Archive") { store.toggleArchive(session.id) }
+                Button("Delete…") { store.requestDelete(session.id) }
+            }
+            .padding(.top, 4)
+        }
+        .padding(28)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(theme.elevatedC))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.borderC))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var canExport: Bool { session.conversationProvider == .claude && session.providerSessionId != nil }
+
+    private var conversationNote: String {
+        session.conversationProvider == nil || session.providerSessionId == nil && session.launchedAt == nil
+            ? "" : "The conversation is still saved."
+    }
+}
+
+/// BUB-21: a one-off note above the terminal, dismissed with ×.
+struct NoticeBar: View {
+    let text: String
+    let dismiss: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "info.circle")
+                .foregroundStyle(theme.text2)
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.text2)
+                .lineLimit(2)
+            Spacer()
+            Button(action: dismiss) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .background(RoundedRectangle(cornerRadius: 8).fill(theme.elevatedC))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderC))
+        .padding(.horizontal, 22)
+        .padding(.top, 12)
     }
 }
 
