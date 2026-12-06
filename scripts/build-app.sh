@@ -17,13 +17,33 @@ if [ ! -f "$ICONSET_SRC/icon_512x512@2x.png" ]; then
   swift scripts/make-icon.swift "$ICONSET_SRC"
 fi
 
-swift build -c "$CONFIG" --arch arm64 --arch x86_64 2>/dev/null || swift build -c "$CONFIG"
-BIN="$(swift build -c "$CONFIG" --arch arm64 --arch x86_64 --show-bin-path 2>/dev/null || swift build -c "$CONFIG" --show-bin-path)"
+# Universal binary: build each architecture on its own scratch path and join them with lipo.
+# One `swift build --arch arm64 --arch x86_64` isn't reliable across SwiftPM versions: under
+# Swift 6.3 (Xcode 26) --show-bin-path names a folder without the binary, and newer SwiftPM
+# leaves an arm64-only binary in Products/. The host architecture must build; the other one
+# may fail (e.g. a toolchain without it), and then the app is host-only, with a warning.
+HOST_ARCH="$(uname -m)"
+set --
+for ARCH in arm64 x86_64; do
+  SCRATCH=".build/arch-$ARCH"
+  if swift build -c "$CONFIG" --arch "$ARCH" --scratch-path "$SCRATCH"; then
+    ARCH_BIN="$(swift build -c "$CONFIG" --arch "$ARCH" --scratch-path "$SCRATCH" --show-bin-path)/Bubblegum"
+    if [ ! -f "$ARCH_BIN" ] || [ "$(lipo -archs "$ARCH_BIN")" != "$ARCH" ]; then
+      echo "error: expected a $ARCH binary at $ARCH_BIN" >&2
+      exit 1
+    fi
+    set -- "$@" "$ARCH_BIN"
+  elif [ "$ARCH" = "$HOST_ARCH" ]; then
+    exit 1
+  else
+    echo "warning: the $ARCH build failed; Bubblegum.app will be $HOST_ARCH only" >&2
+  fi
+done
 
 APP="build/Bubblegum.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Bubblegum" "$APP/Contents/MacOS/Bubblegum"
+lipo -create -output "$APP/Contents/MacOS/Bubblegum" "$@"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Version comes from Sources/BubblegumCore/AppVersion.swift (single source).
 VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/BubblegumCore/AppVersion.swift)"

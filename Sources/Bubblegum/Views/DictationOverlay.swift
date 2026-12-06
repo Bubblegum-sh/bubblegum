@@ -597,16 +597,31 @@ struct Waveform: View {
             let t = context.date.timeIntervalSinceReferenceDate
             HStack(spacing: barWidth) {
                 ForEach(0..<bars, id: \.self) { i in
-                    let wobble = 0.5 + 0.5 * sin(t * (5.5 + Double(i % 5)) + Double(i) * 1.3)
-                    let h = height * CGFloat(0.25 + 0.75 * Double(level) * (0.55 + 0.45 * wobble))
+                    let wobble = Self.wobble(bar: i, at: t)
                     RoundedRectangle(cornerRadius: barWidth / 2)
                         .fill(theme.accentC.opacity(0.55 + 0.45 * wobble))
-                        .frame(width: barWidth, height: max(h, barWidth))
+                        .frame(width: barWidth, height: max(barHeight(wobble: wobble), barWidth))
                 }
             }
             .frame(height: height)
         }
         .accessibilityHidden(true)
+    }
+
+    // Kept out of the view builder with explicit types: inline, Swift 6.3 (Xcode 26.6) gave up
+    // type-checking the height expression ("unable to type-check this expression in reasonable time").
+
+    /// 0…1, each bar on its own phase and speed.
+    private static func wobble(bar i: Int, at t: Double) -> Double {
+        let speed: Double = 5.5 + Double(i % 5)
+        let phase: Double = Double(i) * 1.3
+        return 0.5 + 0.5 * sin(t * speed + phase)
+    }
+
+    private func barHeight(wobble: Double) -> CGFloat {
+        let swing: Double = 0.55 + 0.45 * wobble
+        let fraction: Double = 0.25 + 0.75 * Double(level) * swing
+        return height * CGFloat(fraction)
     }
 }
 
