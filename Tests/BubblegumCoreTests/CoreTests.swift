@@ -789,7 +789,9 @@ private func readJSON(_ url: URL) throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(AppVersion.version == "0.6.0-alpha")
+        // The release workflow bumps the version, so check its shape rather than a literal value.
+        #expect(AppVersion.version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$"#, options: .regularExpression) != nil)
+        #expect(Int(AppVersion.build) != nil)
         #expect(plist["CFBundleShortVersionString"] as? String == AppVersion.version)
         #expect(plist["CFBundleVersion"] as? String == AppVersion.build)
         #expect(plist["NSHumanReadableCopyright"] as? String == AppVersion.copyright)
