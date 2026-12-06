@@ -62,7 +62,13 @@ shows its live status, tells you when an agent finishes or asks for permission, 
 
 ## Install
 
-1. [Download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
+1. Install with [Homebrew](https://brew.sh):
+
+   ```sh
+   brew install --cask bubblegum-sh/tap/bubblegum
+   ```
+
+   Or [download `Bubblegum.dmg`](https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/Bubblegum.dmg), open it, and drag **Bubblegum** to **Applications**.
 2. When Bubblegum asks, click **Install hooks**, so it can see when an agent is working, needs you, or is done.
 3. The first time you dictate (<kbd>⌥</kbd> <kbd>Space</kbd>), allow **Microphone** and **Speech Recognition** access.
 
