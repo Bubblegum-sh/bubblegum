@@ -589,13 +589,15 @@ final class SessionStore: ObservableObject {
         return prompt.ids.filter { still.contains($0) }
     }
 
-    /// "Archive now": archive this batch; ask again in 7 days if inactive sessions pile up again.
+    /// "Archive now": archive this batch; ask again after the "Inactive for more than" days if
+    /// inactive sessions pile up again.
     func archiveInactiveNow() {
         let run = archive(promptBatch())
-        settings.autoArchiveState.askLater(now: Date())
+        let days = settings.autoArchiveDays
+        settings.autoArchiveState.askLater(now: Date(), thresholdDays: days)
         closeAutoArchivePrompt()
         if run.count > 0 {
-            showArchiveToast("Archived \(AutoArchive.sessions(run.count))", "We’ll check again in 7 days.", undo: run)
+            showArchiveToast("Archived \(AutoArchive.sessions(run.count))", "We’ll check again in \(days) days.", undo: run)
         }
     }
 
@@ -617,10 +619,10 @@ final class SessionStore: ObservableObject {
         showArchiveToast("We won’t ask again", "Auto-archive is in Settings › General.", undo: nil)
     }
 
-    /// Esc or a click outside the modal: "not now", ask again in 7 days.
+    /// Esc or a click outside the modal: "not now", ask again after the "Inactive for more than" days.
     func dismissAutoArchivePrompt() {
         guard autoArchivePrompt != nil else { return }
-        settings.autoArchiveState.askLater(now: Date())
+        settings.autoArchiveState.askLater(now: Date(), thresholdDays: settings.autoArchiveDays)
         closeAutoArchivePrompt()
     }
 

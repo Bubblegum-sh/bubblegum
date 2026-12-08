@@ -228,7 +228,7 @@ private struct GeneralSettingsPane: View {
 
     private var inactiveHint: String {
         switch settings.autoArchiveMode {
-        case .ask: return "Shows the modal when inactive sessions pile up, at most once a week."
+        case .ask: return "Shows the modal when inactive sessions pile up, at most \(AutoArchive.oncePhrase(days: settings.autoArchiveDays))."
         case .automatic: return "Checked when Bubblegum opens and once a day. Working sessions and ones waiting for you are skipped."
         case .never: return "Sessions stay until you archive them yourself."
         }

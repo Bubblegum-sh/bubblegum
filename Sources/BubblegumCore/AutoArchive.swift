@@ -18,9 +18,9 @@ public enum AutoArchive {
     public static let defaultThresholdDays = 7
     /// The modal needs at least this many inactive sessions. A first guess: tune it.
     public static let promptMinimum = 10
-    /// How long Bubblegum is used before the modal is first shown, and how long "Archive now"
-    /// or "not now" waits before asking again.
-    public static let askInterval: TimeInterval = 7 * day
+    /// How long Bubblegum is used before the modal is first shown. After "Archive now" or
+    /// "not now" it asks again once the "Inactive for more than" days have passed.
+    public static let firstAskAfter: TimeInterval = 7 * day
     /// Automatic mode runs at launch and then once a day.
     public static let autoInterval: TimeInterval = day
     /// How many sessions the modal lists by name.
@@ -66,6 +66,15 @@ public enum AutoArchive {
         }
     }
 
+    /// "once a week", "once every 2 weeks", "once every 3 days": how often Ask me may ask.
+    public static func oncePhrase(days: Int) -> String {
+        switch days {
+        case 7: return "once a week"
+        case 14: return "once every 2 weeks"
+        default: return "once every \(days) days"
+        }
+    }
+
     /// "1 session" / "12 sessions".
     public static func sessions(_ n: Int) -> String { n == 1 ? "1 session" : "\(n) sessions" }
 }
@@ -89,13 +98,13 @@ public struct AutoArchiveState: Codable, Equatable, Sendable {
     /// Ask mode: whether the modal may be shown now for `inactiveCount` sessions.
     public func shouldAsk(inactiveCount: Int, now: Date) -> Bool {
         guard inactiveCount >= AutoArchive.promptMinimum,
-              let first = firstUseAt, now.timeIntervalSince(first) >= AutoArchive.askInterval else { return false }
+              let first = firstUseAt, now.timeIntervalSince(first) >= AutoArchive.firstAskAfter else { return false }
         return nextAskAt.map { now >= $0 } ?? true
     }
 
-    /// "Archive now", Esc or clicking outside: ask again in 7 days.
-    public mutating func askLater(now: Date) {
-        nextAskAt = now.addingTimeInterval(AutoArchive.askInterval)
+    /// "Archive now", Esc or clicking outside: ask again after the "Inactive for more than" days.
+    public mutating func askLater(now: Date, thresholdDays: Int) {
+        nextAskAt = now.addingTimeInterval(TimeInterval(AutoArchive.validThreshold(thresholdDays)) * AutoArchive.day)
     }
 
     /// Automatic mode: runs at launch, then once a day.

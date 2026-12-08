@@ -46,13 +46,20 @@ import Testing
         #expect(!st.shouldAsk(inactiveCount: 9, now: now))
     }
 
-    @Test func askAgainAfterSevenDays() {
+    @Test func askAgainAfterTheThresholdDays() {
         var st = AutoArchiveState(firstUseAt: now.addingTimeInterval(-30 * day))
-        st.askLater(now: now)
+        st.askLater(now: now, thresholdDays: 7)
         #expect(!st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(6 * day)))
         #expect(st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(7 * day)))
         // Still needs the sessions to pile up again.
         #expect(!st.shouldAsk(inactiveCount: 3, now: now.addingTimeInterval(7 * day)))
+        // "Inactive for more than 3 days": asks again after 3 days.
+        st.askLater(now: now, thresholdDays: 3)
+        #expect(!st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(2 * day)))
+        #expect(st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(3 * day)))
+        st.askLater(now: now, thresholdDays: 30)
+        #expect(!st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(29 * day)))
+        #expect(st.shouldAsk(inactiveCount: 20, now: now.addingTimeInterval(30 * day)))
     }
 
     @Test func automaticRunsAtLaunchAndDaily() {
@@ -101,6 +108,8 @@ import Testing
         #expect(AutoArchive.overPhrase(days: 7) == "over a week")
         #expect(AutoArchive.overPhrase(days: 14) == "over 2 weeks")
         #expect(AutoArchive.overPhrase(days: 30) == "over 30 days")
+        #expect(AutoArchive.oncePhrase(days: 7) == "once a week")
+        #expect(AutoArchive.oncePhrase(days: 3) == "once every 3 days")
         #expect(AutoArchive.sessions(1) == "1 session" && AutoArchive.sessions(25) == "25 sessions")
         #expect(AutoArchive.age(of: session("x", idleDays: 21.5), now: now) == "21d")
         #expect(AutoArchiveMode.default == .ask && AutoArchive.defaultThresholdDays == 7)
