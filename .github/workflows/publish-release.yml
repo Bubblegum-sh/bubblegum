@@ -11,8 +11,8 @@
 # Secrets:
 #   SPARKLE_PRIVATE_KEY   (release environment) EdDSA private key, `generate_keys -x key.txt`. Its public half is
 #                         SUPublicEDKey in Resources/Info.plist.
-#   HOMEBREW_TAP_TOKEN    fine-grained token, only Bubblegum-sh/homebrew-tap, Contents: read and write.
-#                         Without it only the tap update is skipped.
+#   HOMEBREW_TAP_DEPLOY_KEY  (release environment) private half of a write deploy key on Bubblegum-sh/homebrew-tap
+#                         ("bubblegum publish-release workflow"). Without it only the tap update is skipped.
 #
 # Editing the notes after publishing doesn't change the appcast; re-run this workflow for that.
 name: Publish release
@@ -99,18 +99,27 @@ jobs:
       - name: Update Homebrew tap
         if: steps.release.outputs.prerelease != 'true'
         env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          if [ -z "$TAP_TOKEN" ]; then
-            echo "::warning::HOMEBREW_TAP_TOKEN is not set; the Homebrew tap was not updated to $VERSION."
+          if [ -z "$TAP_KEY" ]; then
+            echo "::warning::HOMEBREW_TAP_DEPLOY_KEY is not set; the Homebrew tap was not updated to $VERSION."
             exit 0
           fi
           DMG="Bubblegum-$VERSION.dmg"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DMG" --dir "$RUNNER_TEMP/dmg" --clobber
           SHA="$(shasum -a 256 "$RUNNER_TEMP/dmg/$DMG" | awk '{print $1}')"
 
-          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/Bubblegum-sh/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          # The deploy key only reaches the tap repo; it lives in a file for this step only.
+          KEY_FILE="$RUNNER_TEMP/tap_key"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$TAP_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          mkdir -p ~/.ssh
+          # GitHub's published host key (api.github.com/meta), not whatever answers on port 22.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+          git clone --depth 1 git@github.com:Bubblegum-sh/homebrew-tap.git "$RUNNER_TEMP/tap"
           cd "$RUNNER_TEMP/tap"
           CASK=Casks/bubblegum.rb
           sed -i '' -E \

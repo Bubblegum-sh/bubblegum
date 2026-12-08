@@ -13,7 +13,7 @@
 #   ASC_KEY_P8                 App Store Connect API key (contents of AuthKey_XXXX.p8)
 #   ASC_KEY_ID                 its Key ID
 #   ASC_ISSUER_ID              the Issuer ID
-# (HOMEBREW_TAP_TOKEN and SPARKLE_PRIVATE_KEY are used by publish-release.yml.)
+# (HOMEBREW_TAP_DEPLOY_KEY and SPARKLE_PRIVATE_KEY are used by publish-release.yml.)
 #
 # The result is a DRAFT release with the DMGs and GitHub's generated notes. Nobody sees it yet. Edit the
 # notes (they are also the app's "What's new" window), then press Publish release. That runs
