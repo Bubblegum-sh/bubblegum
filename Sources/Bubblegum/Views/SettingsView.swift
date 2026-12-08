@@ -41,7 +41,7 @@ struct SettingsView: View {
 private struct GeneralSettingsPane: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var starPrompt: StarPromptController
-    private let labelWidth: CGFloat = 132
+    private let labelWidth: CGFloat = 150
 
     var body: some View {
         let theme = settings.theme
@@ -90,6 +90,8 @@ private struct GeneralSettingsPane: View {
             newSessionPositionRow(theme)
 
             preview(theme)
+
+            inactiveSessionsRows(theme)
 
             Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
 
@@ -180,6 +182,55 @@ private struct GeneralSettingsPane: View {
                 .foregroundStyle(theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, labelWidth + 16)
+        }
+    }
+
+    /// BUB-38: what happens to inactive sessions, and after how long.
+    private func inactiveSessionsRows(_ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 16) {
+                    Text("Inactive sessions")
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.text2)
+                        .frame(width: labelWidth, alignment: .leading)
+                    Picker("Inactive sessions", selection: $settings.autoArchiveMode) {
+                        Text("Ask me").tag(AutoArchiveMode.ask)
+                        Text("Automatic").tag(AutoArchiveMode.automatic)
+                        Text("Never").tag(AutoArchiveMode.never)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                Text(inactiveHint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, labelWidth + 16)
+            }
+            if settings.autoArchiveMode != .never {
+                HStack(spacing: 16) {
+                    Text("Inactive for more than")
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.text2)
+                        .frame(width: labelWidth, alignment: .leading)
+                    Picker("Inactive for more than", selection: $settings.autoArchiveDays) {
+                        ForEach(AutoArchive.thresholdChoices, id: \.self) { Text("\($0) days").tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private var inactiveHint: String {
+        switch settings.autoArchiveMode {
+        case .ask: return "Shows the modal when inactive sessions pile up, at most once a week."
+        case .automatic: return "Checked when Bubblegum opens and once a day. Working sessions and ones waiting for you are skipped."
+        case .never: return "Sessions stay until you archive them yourself."
         }
     }
 

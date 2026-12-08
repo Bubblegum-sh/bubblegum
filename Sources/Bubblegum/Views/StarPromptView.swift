@@ -3,7 +3,7 @@ import BubblegumCore
 
 /// BUB-26 (GitHub star prompt artboard): a non-modal card in the main window's bottom-right
 /// corner. "Enjoying Bubblegum?" with Star on GitHub / Maybe later / Don't ask again, then
-/// "Thanks for the support" for 4 s.
+/// "Thanks for the support" for 4 s. ContentView places it (with the BUB-38 archive toast above it).
 struct StarPromptView: View {
     @EnvironmentObject private var starPrompt: StarPromptController
 
@@ -16,8 +16,6 @@ struct StarPromptView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: starPrompt.stage)
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }
 

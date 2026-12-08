@@ -68,6 +68,10 @@ final class SessionStore: ObservableObject {
     @Published private(set) var settingsOpenRequest = 0
     /// Incremented to ask the terminal host to take keyboard focus (T-2).
     @Published private(set) var terminalFocusRequest = 0
+    /// BUB-38: the "N sessions inactive" modal, when shown.
+    @Published private(set) var autoArchivePrompt: AutoArchivePrompt?
+    /// BUB-38: the bottom-right toast after an archive run (or "We won’t ask again").
+    @Published private(set) var archiveToast: ArchiveToast?
 
     let terminals = TerminalRegistry()
     let git = GitMonitor()
@@ -88,6 +92,9 @@ final class SessionStore: ObservableObject {
     private var folderTimer: Timer?
     /// A folder check is still running (a stalled network drive must not pile them up).
     private var folderCheckInFlight = false
+    /// BUB-38: looks for inactive sessions every hour (Automatic runs once a day of these).
+    private var autoArchiveTimer: Timer?
+    private var archiveToastTimer: Timer?
     /// The last foreground process group seen per terminal session, and what it runs.
     private var foregroundSeen: [UUID: (pid: pid_t, command: ForegroundProcess.Command?)] = [:]
 
@@ -168,6 +175,15 @@ final class SessionStore: ObservableObject {
 
         if let id = selectedId { open(id) }
         updateBadge()
+
+        // BUB-38: existing users have been using Bubblegum since their oldest session.
+        if settings.autoArchiveState.firstUseAt == nil {
+            settings.autoArchiveState.firstUseAt = min(Date(), sessions.map(\.createdAt).min() ?? Date())
+        }
+        checkInactiveSessions(atLaunch: true)
+        autoArchiveTimer = Timer.scheduledTimer(withTimeInterval: 60 * 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkInactiveSessions(atLaunch: false) }
+        }
     }
 
     // MARK: Lookup
@@ -535,6 +551,116 @@ final class SessionStore: ObservableObject {
         terminalFocusRequest += 1
     }
 
+    // MARK: Inactive sessions (BUB-38)
+
+    /// Sessions with no input or output for longer than the Settings threshold, oldest first.
+    /// Working, Needs you and other busy sessions are never in it.
+    func inactiveSessions(now: Date = Date()) -> [Session] {
+        AutoArchive.inactive(sessions, thresholdDays: settings.autoArchiveDays, now: now)
+    }
+
+    /// At launch and every hour: Automatic archives (at launch, then once a day); Ask me shows
+    /// the modal when it is due and nothing else is open.
+    func checkInactiveSessions(atLaunch: Bool, now: Date = Date()) {
+        switch settings.autoArchiveMode {
+        case .never:
+            return
+        case .automatic:
+            guard settings.autoArchiveState.isAutoRunDue(now: now, atLaunch: atLaunch) else { return }
+            settings.autoArchiveState.lastAutoRunAt = now
+            let run = archive(inactiveSessions(now: now).map(\.id))
+            guard run.count > 0 else { return }
+            showArchiveToast("Auto-archived \(AutoArchive.sessions(run.count))",
+                             "Inactive for more than \(settings.autoArchiveDays) days.", undo: run)
+        case .ask:
+            let blocked = hasModalUI || confirmRestartId != nil || confirmDeleteId != nil || errorMessage != nil
+                || infoSessionId != nil || starPrompt.stage != .hidden
+            let inactive = inactiveSessions(now: now)
+            guard autoArchivePrompt == nil, !blocked,
+                  settings.autoArchiveState.shouldAsk(inactiveCount: inactive.count, now: now) else { return }
+            autoArchivePrompt = AutoArchivePrompt(ids: inactive.map(\.id), thresholdDays: settings.autoArchiveDays)
+        }
+    }
+
+    /// The modal's sessions that are still inactive (one may have become busy while it was open).
+    private func promptBatch() -> [UUID] {
+        guard let prompt = autoArchivePrompt else { return [] }
+        let still = Set(inactiveSessions().map(\.id))
+        return prompt.ids.filter { still.contains($0) }
+    }
+
+    /// "Archive now": archive this batch; ask again in 7 days if inactive sessions pile up again.
+    func archiveInactiveNow() {
+        let run = archive(promptBatch())
+        settings.autoArchiveState.askLater(now: Date())
+        closeAutoArchivePrompt()
+        if run.count > 0 {
+            showArchiveToast("Archived \(AutoArchive.sessions(run.count))", "We’ll check again in 7 days.", undo: run)
+        }
+    }
+
+    /// "Always archive automatically": archive this batch and switch to Automatic.
+    func archiveInactiveAlways() {
+        let run = archive(promptBatch())
+        settings.autoArchiveMode = .automatic
+        settings.autoArchiveState.lastAutoRunAt = Date()
+        closeAutoArchivePrompt()
+        if run.count > 0 {
+            showArchiveToast("Archived \(AutoArchive.sessions(run.count))", "Auto-archive is now on.", undo: run)
+        }
+    }
+
+    /// "Never ask": archive nothing and never show the modal again.
+    func neverAskAboutInactive() {
+        settings.autoArchiveMode = .never
+        closeAutoArchivePrompt()
+        showArchiveToast("We won’t ask again", "Auto-archive is in Settings › General.", undo: nil)
+    }
+
+    /// Esc or a click outside the modal: "not now", ask again in 7 days.
+    func dismissAutoArchivePrompt() {
+        guard autoArchivePrompt != nil else { return }
+        settings.autoArchiveState.askLater(now: Date())
+        closeAutoArchivePrompt()
+    }
+
+    private func closeAutoArchivePrompt() {
+        autoArchivePrompt = nil
+        terminalFocusRequest += 1
+    }
+
+    /// Archives `ids` (each keeps its group). Archived stays as it is, open or closed: a run can
+    /// move dozens of sessions there.
+    private func archive(_ ids: [UUID]) -> ArchiveRun {
+        let run = ArchiveRun.archive(ids, in: &sessions)
+        guard run.count > 0 else { return run }
+        if let r = renamingId, run.ids.contains(r) { renamingId = nil }
+        persist()
+        return run
+    }
+
+    /// Toast "Undo": every session of the run goes back where it was, groups included.
+    func undoArchiveRun() {
+        guard let run = archiveToast?.run else { return }
+        run.undo(in: &sessions, existingGroups: Set(groups.map(\.id)))
+        persist()
+        dismissArchiveToast()
+    }
+
+    func dismissArchiveToast() {
+        archiveToastTimer?.invalidate()
+        archiveToast = nil
+    }
+
+    private func showArchiveToast(_ title: String, _ subtitle: String, undo run: ArchiveRun?) {
+        let toast = ArchiveToast(title: title, subtitle: subtitle, run: run)
+        archiveToast = toast
+        archiveToastTimer?.invalidate()
+        archiveToastTimer = Timer.scheduledTimer(withTimeInterval: AutoArchive.toastDuration, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.archiveToast?.id == toast.id { self?.archiveToast = nil } }
+        }
+    }
+
     // MARK: Session Info
 
     /// The session menu or Session › Session Info: opens Session Info for the session (the selected one by
@@ -879,7 +1005,7 @@ final class SessionStore: ObservableObject {
     /// A sheet, switcher or name field has the keyboard (BUB-34: ⌥Space is left to it).
     var hasModalUI: Bool {
         showNewSession || showQuickSwitcher || groupSheet != nil || confirmDeleteGroupId != nil
-            || renamingId != nil || renamingGroupId != nil || showHookSheet
+            || renamingId != nil || renamingGroupId != nil || showHookSheet || autoArchivePrompt != nil
     }
 
     /// Opens Settings on `tab` (BUB-34: "Other languages…" opens the Dictation tab).
@@ -1013,7 +1139,7 @@ final class SessionStore: ObservableObject {
     private func turnFinished() {
         let blocked = showNewSession || showQuickSwitcher || showHookSheet || groupSheet != nil
             || confirmDeleteGroupId != nil || confirmRestartId != nil || confirmDeleteId != nil
-            || errorMessage != nil || infoSessionId != nil
+            || errorMessage != nil || infoSessionId != nil || autoArchivePrompt != nil
         starPrompt.turnFinished(blocked: blocked)
     }
 
@@ -1110,6 +1236,13 @@ final class SessionStore: ObservableObject {
     }
 
     #if DEBUG
+    /// Snapshot aid: the inactive-sessions modal for every session that may be archived.
+    func debugShowAutoArchivePrompt() {
+        let ids = sessions.filter { !$0.isArchived && !AutoArchive.isProtected($0.status) }
+            .sorted { $0.lastActivity < $1.lastActivity }.map(\.id)
+        autoArchivePrompt = AutoArchivePrompt(ids: ids, thresholdDays: settings.autoArchiveDays)
+    }
+
     /// Snapshot aid: end the selected session's process to show the Ended bar.
     func debugEnd() {
         if let id = selectedId { terminals.remove(id); processExited(id, exitCode: 0) }
@@ -1119,6 +1252,7 @@ final class SessionStore: ObservableObject {
     func shutdown() {
         foregroundTimer?.invalidate()
         folderTimer?.invalidate()
+        autoArchiveTimer?.invalidate()
         persist()
         watcher?.stop()
         terminals.terminateAll()
@@ -1140,4 +1274,19 @@ struct GroupSheetRequest: Identifiable, Equatable {
     var mode: Mode
     var sessionId: UUID?
     var suggestedName: String
+}
+
+/// BUB-38: the inactive-sessions modal: the sessions it offers to archive, oldest first.
+struct AutoArchivePrompt: Identifiable, Equatable {
+    let id = UUID()
+    var ids: [UUID]
+    var thresholdDays: Int
+}
+
+/// BUB-38: a toast after an archive run. `run` is set when it offers Undo.
+struct ArchiveToast: Identifiable, Equatable {
+    let id = UUID()
+    var title: String
+    var subtitle: String
+    var run: ArchiveRun?
 }
