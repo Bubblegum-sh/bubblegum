@@ -9,7 +9,7 @@ enum AppAppearance: String, CaseIterable {
 
 /// The Settings window's toolbar tabs.
 enum SettingsTab: String, CaseIterable {
-    case general, providers, dictation
+    case general, providers, dictation, updates
 }
 
 /// The user settings (P-1): theme, font size, the quick-session folder and the default provider, stored in
@@ -81,6 +81,19 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    // MARK: BUB-39 Updates
+
+    /// Install updates: Ask me (the update window), Automatic or Never. `UpdateController` applies it to Sparkle.
+    @Published var updateMode: UpdateMode {
+        didSet { defaults.set(updateMode.rawValue, forKey: Keys.updateMode) }
+    }
+    /// Which version × / Esc put off, and when (not shown in Settings).
+    var updateReminder: UpdateReminder {
+        didSet {
+            if let data = try? JSONEncoder().encode(updateReminder) { defaults.set(data, forKey: Keys.updateReminder) }
+        }
+    }
+
     // MARK: BUB-34 Dictation
 
     @Published var dictationEnabled: Bool {
@@ -148,6 +161,8 @@ final class AppSettings: ObservableObject {
         static let autoArchiveMode = "autoArchiveMode"
         static let autoArchiveDays = "autoArchiveDays"
         static let autoArchiveState = "autoArchiveState"
+        static let updateMode = "updateMode"
+        static let updateReminder = "updateReminder"
         static let dictationEnabled = "dictationEnabled"
         static let dictationShortcutMode = "dictationShortcutMode"
         static let dictationCodeWords = "dictationCodeWords"
@@ -170,6 +185,9 @@ final class AppSettings: ObservableObject {
         autoArchiveDays = AutoArchive.validThreshold(defaults.integer(forKey: Keys.autoArchiveDays))
         autoArchiveState = defaults.data(forKey: Keys.autoArchiveState)
             .flatMap { try? JSONDecoder().decode(AutoArchiveState.self, from: $0) } ?? AutoArchiveState()
+        updateMode = UpdateMode(rawValue: defaults.string(forKey: Keys.updateMode) ?? "") ?? .default
+        updateReminder = defaults.data(forKey: Keys.updateReminder)
+            .flatMap { try? JSONDecoder().decode(UpdateReminder.self, from: $0) } ?? UpdateReminder()
         dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true
         dictationShortcutMode = DictationShortcutMode(rawValue: defaults.string(forKey: Keys.dictationShortcutMode) ?? "") ?? .hold
         dictationCodeWords = defaults.object(forKey: Keys.dictationCodeWords) as? Bool ?? true

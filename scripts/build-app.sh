@@ -23,6 +23,7 @@ fi
 # leaves an arm64-only binary in Products/. The host architecture must build; the other one
 # may fail (e.g. a toolchain without it), and then the app is host-only, with a warning.
 HOST_ARCH="$(uname -m)"
+SPARKLE=""
 set --
 for ARCH in arm64 x86_64; do
   SCRATCH=".build/arch-$ARCH"
@@ -33,6 +34,8 @@ for ARCH in arm64 x86_64; do
       exit 1
     fi
     set -- "$@" "$ARCH_BIN"
+    # Sparkle (BUB-39) ships as a universal framework; SwiftPM copies it next to the binary.
+    [ -n "$SPARKLE" ] || SPARKLE="$(dirname "$ARCH_BIN")/Sparkle.framework"
   elif [ "$ARCH" = "$HOST_ARCH" ]; then
     exit 1
   else
@@ -44,6 +47,15 @@ APP="build/Bubblegum.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create -output "$APP/Contents/MacOS/Bubblegum" "$@"
+
+# Sparkle.framework goes in Contents/Frameworks (ditto keeps its symlinks), found through an rpath.
+if [ ! -d "$SPARKLE" ]; then
+  echo "error: Sparkle.framework not found at $SPARKLE" >&2
+  exit 1
+fi
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/Bubblegum"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Version comes from Sources/BubblegumCore/AppVersion.swift (single source).
 VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/BubblegumCore/AppVersion.swift)"
@@ -71,8 +83,28 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 # SIGN_IDENTITY="Developer ID Application: …" signs for notarization; ad-hoc otherwise.
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 if [ "$SIGN_IDENTITY" = "-" ]; then
-  codesign --force --sign - --timestamp=none --options runtime --entitlements Resources/Bubblegum.entitlements "$APP"
+  TIMESTAMP="--timestamp=none"
 else
-  codesign --force --sign "$SIGN_IDENTITY" --timestamp --options runtime --entitlements Resources/Bubblegum.entitlements "$APP"
+  TIMESTAMP="--timestamp"
 fi
+sign() { codesign --force --sign "$SIGN_IDENTITY" $TIMESTAMP --options runtime "$@"; }
+
+# Sparkle's helpers first, inside out, then the framework (Sparkle's documented order; no --deep).
+FW="$APP/Contents/Frameworks/Sparkle.framework"
+sign "$FW/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$FW/Versions/B/XPCServices/Downloader.xpc"
+sign "$FW/Versions/B/Autoupdate"
+sign "$FW/Versions/B/Updater.app"
+sign "$FW"
+
+ENTITLEMENTS=Resources/Bubblegum.entitlements
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  # Ad-hoc signatures have no Team ID, so library validation would refuse Sparkle.framework.
+  # Local builds only: a Developer ID build signs both with the same team and keeps validation on.
+  ENTITLEMENTS="$(mktemp -d)/Bubblegum.entitlements"
+  cp Resources/Bubblegum.entitlements "$ENTITLEMENTS"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$ENTITLEMENTS"
+fi
+sign --entitlements "$ENTITLEMENTS" "$APP"
+codesign --verify --deep --strict "$APP"
 echo "Built $ROOT/$APP"

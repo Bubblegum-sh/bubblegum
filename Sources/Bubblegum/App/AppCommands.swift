@@ -6,10 +6,14 @@ struct AppCommands: Commands {
     @ObservedObject var store: SessionStore
     @ObservedObject var settings: AppSettings
     let starPrompt: StarPromptController
+    @ObservedObject var updates: UpdateController
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Bubblegum") { About.show() }
+            // BUB-39: works in every update mode, Never included.
+            Button("Check for Updates…") { updates.checkForUpdates() }
+                .disabled(updates.isChecking)
         }
 
         CommandGroup(replacing: .newItem) {

@@ -14,12 +14,14 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.starPrompt)
                 .environmentObject(appDelegate.dictation)
                 .environmentObject(appDelegate.dictation.languages)
+                .environmentObject(appDelegate.updates)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
         .commands {
-            AppCommands(store: appDelegate.store, settings: appDelegate.settings, starPrompt: appDelegate.starPrompt)
+            AppCommands(store: appDelegate.store, settings: appDelegate.settings, starPrompt: appDelegate.starPrompt,
+                        updates: appDelegate.updates)
         }
 
         Settings {
@@ -30,6 +32,7 @@ struct BubblegumApp: App {
                 .environmentObject(appDelegate.starPrompt)
                 .environmentObject(appDelegate.dictation)
                 .environmentObject(appDelegate.dictation.languages)
+                .environmentObject(appDelegate.updates)
         }
         .windowResizability(.contentSize)
     }
@@ -43,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var store = SessionStore(settings: settings, providers: providers, starPrompt: starPrompt)
     /// BUB-34: dictation into the selected session.
     lazy var dictation = DictationController(store: store, settings: settings)
+    /// BUB-39: in-app updates (Sparkle).
+    lazy var updates = UpdateController(settings: settings, store: store)
     private var keyMonitor: Any?
     private var dictationMonitor: Any?
     private lazy var shortcutHints = ShortcutHintsController(store: store)
@@ -61,9 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictation.start()
         starPrompt.appWasActive()
         shortcutHints.start()
+        updates.start()
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
-        DebugSnapshot.runIfRequested(store: store, settings: settings, dictation: dictation)
+        DebugSnapshot.runIfRequested(store: store, settings: settings, dictation: dictation, updates: updates)
         #endif
 
         // ⌘= is the unshifted key for ⌘+ on most layouts; treat it as "Bigger".

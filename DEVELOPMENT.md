@@ -53,12 +53,20 @@ The version lives in `Sources/BubblegumCore/AppVersion.swift` (and `Resources/In
   Dictation states render without the microphone: `settingsdictation`, `dicoff` (mic pill), `diclisten`, `dicoffer`,
   `dicdownload`, `dicdenied`, `dicinserted`, `dicru` (Russian sample with code words); `dicpanel` / `diccursor` pick where words show. The pill and inline text need the cursor on a prompt line, e.g.
   `terminal,closegroupsheet,type=PS1='> ',diclisten`.
+  Updates (sample data, no Sparkle): `updateprompt`, `updatedownloading`, `updateready`, `updateauto`, `updatenever`,
+  `updateonquit`, `updateclose`, `settingsupdates`. Against a real feed: `updatecheck`, then `updateinstall` +
+  `updaterelaunch`, or `updatealways` (see "Testing an update" below).
 
 ## Signing
 
 `scripts/build-app.sh` signs with the hardened runtime and `Resources/Bubblegum.entitlements`; without the
 `com.apple.security.device.audio-input` entitlement the hardened runtime blocks the microphone. It signs ad-hoc
 unless `SIGN_IDENTITY` names a Developer ID certificate (for notarization).
+
+Sparkle.framework (in-app updates) goes in `Contents/Frameworks` and is signed first, inside out: its XPC services,
+`Autoupdate`, `Updater.app`, then the framework. No `--deep`. An ad-hoc signature has no Team ID, so library
+validation would refuse the framework; ad-hoc builds therefore add `com.apple.security.cs.disable-library-validation`.
+Developer ID builds don't need it and don't get it.
 
 `scripts/make-dmg.sh` lays out the disk image with [dmgbuild](https://dmgbuild.readthedocs.io) (installed into
 `build/.venv` on first run) from `scripts/dmg_settings.py`: a 660×400 window, the app at (170, 180), Applications at
@@ -85,6 +93,12 @@ Leave the version empty to release what `AppVersion.version` already says. You c
 and push a tag (`git tag v0.7.0-alpha && git push origin v0.7.0-alpha`). The tag must equal `v` + `AppVersion.version`
 and point at a commit on `main`.
 
+The workflow ends with a **draft** release: nobody sees it yet. Open it under Releases, edit the notes (GitHub's
+generated list of merged PRs to start with; they are also the app's "What's new" window, see below) and press
+**Publish release**. That runs `.github/workflows/publish-release.yml`: it builds `appcast.xml` from the published
+notes, so in-app updates go out, and updates the Homebrew tap. To redo that for a published release (a changed secret,
+edited notes), run **Publish release** by hand with its tag.
+
 The release carries `Bubblegum-<version>.dmg` and `Bubblegum.dmg` (the README's download link, through
 `releases/latest`), each with a `.sha256`. Leave **pre-release** off: `releases/latest` skips pre-releases.
 
@@ -92,3 +106,35 @@ Secrets live in the `release` environment: `DEVELOPER_ID_P12` (base64 of the Dev
 and its private key, exported as .p12), `DEVELOPER_ID_P12_PASSWORD`, `ASC_KEY_P8` (the App Store Connect API key's
 .p8 contents), `ASC_KEY_ID` and `ASC_ISSUER_ID`. If notarization fails, the step prints the submission id;
 `xcrun notarytool log <id> --key AuthKey.p8 --key-id … --issuer …` shows why.
+
+## In-app updates
+
+Bubblegum updates itself with [Sparkle 2](https://sparkle-project.org) (SwiftPM), with its own window and toasts
+(`UpdateController` is Sparkle's user driver). Settings › Updates: **Ask me** (default; daily check, then the update
+window), **Automatic** (daily check, background download, installs when the app quits) or **Never** (no automatic
+checks). Bubblegum › Check for Updates… works in every mode.
+
+The feed is `appcast.xml` on the latest GitHub Release (`SUFeedURL` in `Resources/Info.plist`). Publishing a release
+runs `publish-release.yml`, which builds it with Sparkle's `generate_appcast`, signs it with the `SPARKLE_PRIVATE_KEY`
+secret and embeds the release notes as published. "What's new" shows them as Markdown: `##` headings, `*`/`-`
+bullets, paragraphs, **bold**, `code` and links. From GitHub's generated lines it drops "by @user in …", ticket
+prefixes (`[BUB-34]:`), "What's Changed", "Full Changelog" and "New Contributors", so you can leave those in. Sparkle compares
+`CFBundleVersion`, so every release needs a higher build number; the workflow's bump does that.
+
+**Keys.** `SUPublicEDKey` in Info.plist is the public half; the private half exists only in the secret and in a backup
+of the maintainer's. Lose it and installed copies can't verify updates any more (they'd need a manual reinstall). To
+make a pair, with Sparkle's tools (`Sparkle-<version>.tar.xz` from its releases):
+
+```sh
+./bin/generate_keys              # stores the private key in the login keychain, prints the public key
+./bin/generate_keys -x key.txt   # exports the private key: put it in SPARKLE_PRIVATE_KEY, keep a backup, delete key.txt
+```
+
+Without `SUPublicEDKey`, or when not run from an .app, updates are off and Settings › Updates says why.
+
+**Testing an update.** With a throwaway key (never the release key), build an older and a newer version, put the
+newer DMG and a `.md` of notes in a folder, run `generate_appcast --ed-key-file <key> --embed-release-notes
+--download-url-prefix http://127.0.0.1:8765/ <folder>`, serve the folder (`python3 -m http.server 8765`), point the
+older app's `SUFeedURL` and `SUPublicEDKey` at it (PlistBuddy, then re-sign the app ad-hoc with the entitlements above)
+and run it with `BUBBLEGUM_SNAPSHOT_STEPS=updatecheck,updateinstall,updaterelaunch`. The test app shares the real
+app's preferences (`dev.bubblegum.app`); delete the `SU*` and `updateMode` keys afterwards.

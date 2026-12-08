@@ -18,6 +18,9 @@ struct SettingsView: View {
             settingsPane { DictationSettingsPane() }
                 .tabItem { Label("Dictation", systemImage: "mic") }
                 .tag(SettingsTab.dictation)
+            settingsPane { UpdatesSettingsPane() }
+                .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
+                .tag(SettingsTab.updates)
         }
         .frame(width: 560)
         .onAppear { providers.refresh() }

@@ -26,6 +26,14 @@
 	<string>0.7.0-alpha</string>
 	<key>CFBundleVersion</key>
 	<string>7</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>rqwyQswrQMSIzylmAS6kx/gOjH66vNAFE0XIM6nr/sc=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>

@@ -72,6 +72,11 @@ final class SessionStore: ObservableObject {
     @Published private(set) var autoArchivePrompt: AutoArchivePrompt?
     /// BUB-38: the bottom-right toast after an archive run (or "We won’t ask again").
     @Published private(set) var archiveToast: ArchiveToast?
+    /// BUB-39: the update window is up (set by `UpdateController`). It counts as modal UI, and the
+    /// terminal gets the keyboard back when it closes.
+    @Published var updateDialogVisible = false {
+        didSet { if oldValue && !updateDialogVisible { terminalFocusRequest += 1 } }
+    }
 
     let terminals = TerminalRegistry()
     let git = GitMonitor()
@@ -1008,6 +1013,7 @@ final class SessionStore: ObservableObject {
     var hasModalUI: Bool {
         showNewSession || showQuickSwitcher || groupSheet != nil || confirmDeleteGroupId != nil
             || renamingId != nil || renamingGroupId != nil || showHookSheet || autoArchivePrompt != nil
+            || updateDialogVisible
     }
 
     /// Opens Settings on `tab` (BUB-34: "Other languages…" opens the Dictation tab).
