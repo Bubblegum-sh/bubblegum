@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAccentColorName</key>
+	<string>AccentColor</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
@@ -24,45 +26,43 @@
 	<string>0.7.0-alpha</string>
 	<key>CFBundleVersion</key>
 	<string>7</string>
-	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.developer-tools</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-	<key>NSAccentColorName</key>
-	<string>AccentColor</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 Eugene Safronov. MIT License.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Bubblegum listens while you dictate a prompt. Speech is recognised on this Mac and never leaves it.</string>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Bubblegum turns dictated prompts into text with Apple’s on-device speech recognition. Nothing is sent off this Mac.</string>
-	<key>NSSupportsAutomaticTermination</key>
-	<false/>
-	<key>NSSupportsSuddenTermination</key>
-	<false/>
-	<key>SUEnableAutomaticChecks</key>
-	<true/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/Bubblegum-sh/bubblegum/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>rqwyQswrQMSIzylmAS6kx/gOjH66vNAFE0XIM6nr/sc=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Eugene Safronov. MIT License.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Bubblegum listens while you dictate a prompt. Speech is recognised on this Mac and never leaves it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Bubblegum turns dictated prompts into text with Apple’s on-device speech recognition. Nothing is sent off this Mac.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSSupportsAutomaticTermination</key>
+	<false/>
+	<key>NSSupportsSuddenTermination</key>
+	<false/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.bubblegum.sidebar-item</string>
+			<key>UTTypeDescription</key>
+			<string>Bubblegum sidebar item</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
 			</array>
-			<key>UTTypeDescription</key>
-			<string>Bubblegum sidebar item</string>
-			<key>UTTypeIdentifier</key>
-			<string>dev.bubblegum.sidebar-item</string>
 		</dict>
 	</array>
 </dict>
