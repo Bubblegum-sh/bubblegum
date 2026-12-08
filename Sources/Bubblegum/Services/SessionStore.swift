@@ -334,7 +334,8 @@ final class SessionStore: ObservableObject {
         // group): offer to start a group for it.
         let firstInFolder = !quick && groupId == nil && directory != NSHomeDirectory() && sessionCount(inFolder: directory) == 0
         let s = Session(name: name, directory: directory, provider: provider ?? effectiveDefaultProvider, groupId: groupId,
-                        order: GroupOps.nextOrder(in: groupId, sessions: sessions), status: .paused)
+                        order: GroupOps.newOrder(in: groupId, at: settings.newSessionPosition, sessions: sessions),
+                        status: .paused)
         sessions.append(s)
         query = ""
         if let groupId { setCollapsed(groupId, false) }

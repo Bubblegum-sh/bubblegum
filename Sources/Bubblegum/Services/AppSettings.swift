@@ -58,6 +58,12 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(defaultProvider.rawValue, forKey: Keys.defaultProvider) }
     }
 
+    /// BUB-40: new sessions go at the top or the bottom of their group. Only affects sessions
+    /// created afterwards. At the bottom by default.
+    @Published var newSessionPosition: NewSessionPosition {
+        didSet { defaults.set(newSessionPosition.rawValue, forKey: Keys.newSessionPosition) }
+    }
+
     // MARK: BUB-34 Dictation
 
     @Published var dictationEnabled: Bool {
@@ -121,6 +127,7 @@ final class AppSettings: ObservableObject {
         static let fontSize = "terminalFontSize"
         static let quickSessionFolder = "quickSessionFolder"
         static let defaultProvider = "defaultProvider"
+        static let newSessionPosition = "newSessionPosition"
         static let dictationEnabled = "dictationEnabled"
         static let dictationShortcutMode = "dictationShortcutMode"
         static let dictationCodeWords = "dictationCodeWords"
@@ -138,6 +145,7 @@ final class AppSettings: ObservableObject {
         let folder = defaults.string(forKey: Keys.quickSessionFolder) ?? ""
         quickSessionFolder = folder.isEmpty ? Self.defaultQuickSessionFolder : folder
         defaultProvider = ProviderID(rawValue: defaults.string(forKey: Keys.defaultProvider) ?? "") ?? .claude
+        newSessionPosition = NewSessionPosition(rawValue: defaults.string(forKey: Keys.newSessionPosition) ?? "") ?? .default
         dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true
         dictationShortcutMode = DictationShortcutMode(rawValue: defaults.string(forKey: Keys.dictationShortcutMode) ?? "") ?? .hold
         dictationCodeWords = defaults.object(forKey: Keys.dictationCodeWords) as? Bool ?? true

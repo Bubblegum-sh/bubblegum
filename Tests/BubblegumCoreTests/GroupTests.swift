@@ -130,6 +130,29 @@ import Testing
         #expect(names(nil, s) == ["d", "a", "b"])
         #expect(s[4].groupId == nil && s[4].isArchived) // archived members are ungrouped too
     }
+
+    // BUB-40: a new session goes at the top or the bottom of its group; others keep their order.
+    @Test func newSessionAtTopOrBottom() {
+        var s = sample()
+        let before = s.map(\.order)
+        let top = Session(name: "t", directory: "/t", groupId: work.id,
+                          order: GroupOps.newOrder(in: work.id, at: .top, sessions: s))
+        s.append(top)
+        #expect(names(work.id, s) == ["t", "a", "b"])
+        let bottom = Session(name: "z", directory: "/z", groupId: work.id,
+                             order: GroupOps.newOrder(in: work.id, at: .bottom, sessions: s))
+        s.append(bottom)
+        #expect(names(work.id, s) == ["t", "a", "b", "z"])
+        #expect(Array(s.map(\.order).prefix(before.count)) == before)
+        // Ungrouped, including old files where every order is 0.
+        var flat = [Session(name: "x", directory: "/x"), Session(name: "y", directory: "/y")]
+        flat.append(Session(name: "n", directory: "/n", order: GroupOps.newOrder(in: nil, at: .top, sessions: flat)))
+        #expect(names(nil, flat) == ["n", "x", "y"])
+        // Empty group: either position works.
+        #expect(GroupOps.newOrder(in: side.id, at: .top, sessions: []) == 0)
+        #expect(GroupOps.newOrder(in: side.id, at: .bottom, sessions: []) == 0)
+        #expect(NewSessionPosition.default == .bottom)
+    }
 }
 
 @Suite struct GroupSidebarTests {
