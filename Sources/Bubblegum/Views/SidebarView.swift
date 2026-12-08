@@ -242,14 +242,14 @@ struct NewMenuButton: View {
 
     var body: some View {
         Menu {
-            Button { store.showNewSessionSheet() } label: { Label("New session…", systemImage: "plus") }
+            Button { store.showNewSessionSheet() } label: { MenuLabel("New session…", systemImage: "plus") }
                 .keyboardShortcut("t", modifiers: .command)
-            Button { store.startQuickSession() } label: { Label("Quick session", systemImage: "bolt") }
+            Button { store.startQuickSession() } label: { MenuLabel("Quick session", systemImage: "bolt") }
                 .keyboardShortcut("n", modifiers: .command)
-            Button { store.showNewSessionSheet(terminal: true) } label: { Label("Terminal session", systemImage: "terminal") }
+            Button { store.showNewSessionSheet(terminal: true) } label: { MenuLabel("Terminal session", systemImage: "terminal") }
                 .keyboardShortcut("t", modifiers: [.command, .option])
             Divider()
-            Button { store.showGroupSheet() } label: { Label("New group…", systemImage: "folder.badge.plus") }
+            Button { store.showGroupSheet() } label: { MenuLabel("New group…", systemImage: "folder.badge.plus") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         } label: {
             HStack(spacing: 2) {

@@ -121,6 +121,7 @@ struct GroupHeader: View {
 }
 
 /// The group heading menu ("…" and right-click): Add new session, Rename, Change colour, Delete.
+/// Its shortcuts work while the menu is open (⌘T adds the new session to this group).
 struct GroupMenuItems: View {
     let group: SessionGroup
     @EnvironmentObject private var store: SessionStore
@@ -130,13 +131,15 @@ struct GroupMenuItems: View {
         Button {
             store.showNewSessionSheet(inGroup: group.id)
         } label: {
-            Label("Add new session", systemImage: "plus")
+            MenuLabel("Add new session", systemImage: "plus")
         }
+        .keyboardShortcut("t", modifiers: .command)
         Button {
             store.beginRenameGroup(group.id)
         } label: {
-            Label("Rename", systemImage: "pencil")
+            MenuLabel("Rename", systemImage: "pencil")
         }
+        .keyboardShortcut("r", modifiers: .command)
         Picker(selection: colorBinding) {
             ForEach(GroupColor.allCases, id: \.self) { c in
                 Label {
@@ -147,14 +150,14 @@ struct GroupMenuItems: View {
                 .tag(c)
             }
         } label: {
-            Label("Change colour", systemImage: "paintpalette")
+            MenuLabel("Change colour", systemImage: "paintpalette")
         }
         .pickerStyle(.menu)
         Divider()
         Button(role: .destructive) {
             store.requestDeleteGroup(group.id)
         } label: {
-            Label("Delete group…", systemImage: "trash")
+            MenuLabel("Delete group…", systemImage: "trash")
         }
     }
 

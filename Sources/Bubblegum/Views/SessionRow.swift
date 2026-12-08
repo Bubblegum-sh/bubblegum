@@ -316,24 +316,44 @@ struct SessionMenuItems: View {
 
     var body: some View {
         if session.isArchived {
-            Button { store.toggleArchive(session.id) } label: { Label("Unarchive", systemImage: "tray.and.arrow.up") }
-            Button { store.beginRename(session.id) } label: { Label("Rename…", systemImage: "pencil") }
+            archive
+            rename
             sessionInfo
-            Button { store.exportSession(session.id) } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+            export
         } else {
-            Button { store.beginRename(session.id) } label: { Label("Rename…", systemImage: "pencil") }
+            rename
             sessionInfo
-            Button { store.toggleArchive(session.id) } label: { Label("Archive", systemImage: "archivebox") }
+            archive
             Divider()
-            Button { store.requestRestart(session.id) } label: { Label("Restart Session", systemImage: "arrow.clockwise") }
-            Button { store.exportSession(session.id) } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+            Button { store.requestRestart(session.id) } label: { MenuLabel("Restart Session", systemImage: "arrow.clockwise") }
+            export
         }
         Divider()
-        Button(role: .destructive) { store.requestDelete(session.id) } label: { Label("Delete Session…", systemImage: "trash") }
+        Button(role: .destructive) { store.requestDelete(session.id) } label: { MenuLabel("Delete Session…", systemImage: "trash") }
+    }
+
+    // The same shortcuts as the Session menu (AppCommands); here they act on this row's session.
+    private var rename: some View {
+        Button { store.beginRename(session.id) } label: { MenuLabel("Rename…", systemImage: "pencil") }
+            .keyboardShortcut("r", modifiers: .command)
+    }
+
+    private var archive: some View {
+        Button { store.toggleArchive(session.id) } label: {
+            session.isArchived
+                ? MenuLabel("Unarchive", systemImage: "tray.and.arrow.up")
+                : MenuLabel("Archive", systemImage: "archivebox")
+        }
+        .keyboardShortcut("a", modifiers: [.command, .shift])
+    }
+
+    private var export: some View {
+        Button { store.exportSession(session.id) } label: { MenuLabel("Export…", systemImage: "square.and.arrow.up") }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
     }
 
     private var sessionInfo: some View {
-        Button { store.toggleSessionInfo(session.id) } label: { Label("Session Info", systemImage: "info.circle") }
+        Button { store.toggleSessionInfo(session.id) } label: { MenuLabel("Session Info", systemImage: "info.circle") }
     }
 }
 
