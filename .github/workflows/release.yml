@@ -15,10 +15,16 @@
 #   ASC_ISSUER_ID              the Issuer ID
 #   HOMEBREW_TAP_TOKEN         fine-grained token, only Bubblegum-sh/homebrew-tap, Contents: read and write.
 #                              Without it the release still publishes; only the tap update is skipped.
+#   SPARKLE_PRIVATE_KEY        EdDSA private key for in-app updates (BUB-39): `generate_keys -x key.txt`,
+#                              then the contents of key.txt. Its public half is SUPublicEDKey in Info.plist.
 #
 # After the GitHub Release, the last step points Casks/bubblegum.rb in Bubblegum-sh/homebrew-tap at the
 # new DMG (version + sha256), so `brew upgrade` picks it up. Pre-releases leave the tap alone. The cask URL
 # is built from the version, so the DMG must stay named Bubblegum-<version>.dmg.
+#
+# In-app updates (BUB-39): the release also carries appcast.xml, signed with SPARKLE_PRIVATE_KEY, with the
+# release notes embedded. The app reads it from releases/latest/download/appcast.xml, so a release reaches
+# users once it is the latest; pre-releases never are, so they don't update anyone.
 name: Release
 
 on:
@@ -200,12 +206,63 @@ jobs:
           git tag "$TAG" "$SHA"
           git push origin "refs/tags/$TAG"
 
+      # The notes GitHub would generate, written once: they are the release body and the update window's
+      # "What's new" (embedded in the appcast).
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$TAG" -f target_commitish="$SHA" --jq .body > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      # Sparkle's generate_appcast, the version the app links (Package.resolved), checksum-pinned.
+      - name: Appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SPARKLE_VERSION: "2.10.1"
+          SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "::error::SPARKLE_PRIVATE_KEY is not set; the app couldn't verify this update"
+            exit 1
+          fi
+          if [ -z "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Resources/Info.plist 2>/dev/null)" ]; then
+            echo "::error::SUPublicEDKey in Resources/Info.plist is empty; this build couldn't install updates"
+            exit 1
+          fi
+          RESOLVED="$(jq -r '.pins[] | select(.identity == "sparkle") | .state.version' Package.resolved)"
+          if [ "$RESOLVED" != "$SPARKLE_VERSION" ]; then
+            echo "::error::Package.resolved has Sparkle $RESOLVED; update SPARKLE_VERSION and SPARKLE_SHA256 here"
+            exit 1
+          fi
+          TOOLS="$RUNNER_TEMP/sparkle"
+          mkdir -p "$TOOLS"
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" -o "$TOOLS/sparkle.tar.xz"
+          echo "$SPARKLE_SHA256  $TOOLS/sparkle.tar.xz" | shasum -a 256 -c -
+          tar -xJf "$TOOLS/sparkle.tar.xz" -C "$TOOLS"
+
+          # One archive per appcast item; the .md next to it becomes its notes.
+          FEED="$RUNNER_TEMP/feed"
+          mkdir -p "$FEED"
+          cp "build/Bubblegum-$VERSION.dmg" "$FEED/"
+          cp "$RUNNER_TEMP/notes.md" "$FEED/Bubblegum-$VERSION.md"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$TOOLS/bin/generate_appcast" --ed-key-file - --embed-release-notes \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            -o build/appcast.xml "$FEED"
+          cat build/appcast.xml
+          grep -q 'sparkle:edSignature=' build/appcast.xml
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Bubblegum ${{ steps.version.outputs.version }}
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md
           prerelease: ${{ inputs.prerelease == true }}
           fail_on_unmatched_files: true
           files: |
@@ -213,6 +270,7 @@ jobs:
             build/Bubblegum-${{ steps.version.outputs.version }}.dmg.sha256
             build/Bubblegum.dmg
             build/Bubblegum.dmg.sha256
+            build/appcast.xml
 
       # Runs only if every step above succeeded, so a failed notarization never reaches the tap. The
       # SHA is of the stapled DMG, and is checked against the asset the release now serves.

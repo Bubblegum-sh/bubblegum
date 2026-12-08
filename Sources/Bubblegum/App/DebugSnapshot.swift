@@ -7,7 +7,7 @@ import BubblegumCore
 /// (optionally after toggling UI via `BUBBLEGUM_SNAPSHOT_STEPS`), then quits.
 @MainActor
 enum DebugSnapshot {
-    static func runIfRequested(store: SessionStore, settings: AppSettings, dictation: DictationController) {
+    static func runIfRequested(store: SessionStore, settings: AppSettings, dictation: DictationController, updates: UpdateController) {
         let env = ProcessInfo.processInfo.environment
         guard let prefix = env["BUBBLEGUM_SNAPSHOT"] else { return }
         let steps = (env["BUBBLEGUM_SNAPSHOT_STEPS"] ?? "main").split(separator: ",").map(String.init)
@@ -40,6 +40,14 @@ enum DebugSnapshot {
                 case "archivealways": store.archiveInactiveAlways()
                 case "archivenever": store.neverAskAboutInactive()
                 case "archiveundo": store.undoArchiveRun()
+                // BUB-39: the update window and toasts with sample data (no Sparkle).
+                case "updateprompt", "updatedownloading", "updateready", "updateauto", "updatenever", "updateonquit", "updateclose":
+                    updates.debugShow(step)
+                // BUB-39 end to end against a real feed: check, then Install now, waiting for Sparkle.
+                case "updatecheck": updates.checkForUpdates(); try? await Task.sleep(for: .seconds(4))
+                case "updateinstall": updates.installNow(); try? await Task.sleep(for: .seconds(8))
+                case "updatealways": updates.updateAutomatically(); try? await Task.sleep(for: .seconds(10))
+                case "updaterelaunch": updates.installAndRelaunch(); try? await Task.sleep(for: .seconds(4))
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
                 case "terminal":
@@ -47,10 +55,11 @@ enum DebugSnapshot {
                     store.cancelRename()
                 case "newterminal": store.showNewSessionSheet(terminal: true)
                 case "codex": store.createSession(directory: env["BUBBLEGUM_SNAPSHOT_PROJECT"] ?? NSTemporaryDirectory(), provider: .codex)
-                case "settings", "settingsproviders", "settingsdictation":
-                    settings.settingsTab = step == "settingsdictation" ? .dictation : (step == "settingsproviders" ? .providers : .general)
+                case "settings", "settingsproviders", "settingsdictation", "settingsupdates":
+                    settings.settingsTab = ["settingsdictation": .dictation, "settingsproviders": .providers,
+                                            "settingsupdates": .updates][step] ?? .general
                     if step == "settingsdictation" { await dictation.languages.refresh() }
-                    captureSettings(store: store, settings: settings, dictation: dictation, to: "\(prefix)-\(step)window.png")
+                    captureSettings(store: store, settings: settings, dictation: dictation, updates: updates, to: "\(prefix)-\(step)window.png")
                 case "down": store.newSessionIndex += 1
                 case "filter": store.newSessionFilter = "par"
                 case "close": store.closeNewSessionSheet()
@@ -200,14 +209,16 @@ enum DebugSnapshot {
     }
 
     /// Renders Settings offscreen (it lives in its own window).
-    private static func captureSettings(store: SessionStore, settings: AppSettings, dictation: DictationController, to path: String) {
+    private static func captureSettings(store: SessionStore, settings: AppSettings, dictation: DictationController,
+                                        updates: UpdateController, to path: String) {
         let host = NSHostingView(rootView: SettingsView()
             .environmentObject(settings)
             .environmentObject(store.providers)
             .environmentObject(store)
             .environmentObject(store.starPrompt)
             .environmentObject(dictation)
-            .environmentObject(dictation.languages))
+            .environmentObject(dictation.languages)
+            .environmentObject(updates))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }

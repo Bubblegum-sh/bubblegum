@@ -7,6 +7,7 @@ struct ContentView: View {
 
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var updates: UpdateController
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -28,6 +29,12 @@ struct ContentView: View {
             // BUB-26 star card and BUB-38 archive toast: non-modal, bottom-right, under any sheet
             // that opens while they show.
             VStack(alignment: .trailing, spacing: 12) {
+                // BUB-39: "Automatic updates are on", "… is ready" + Restart, "You're up to date".
+                if let toast = updates.toast {
+                    UpdateToastView(toast: toast)
+                        .id(toast.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 if let toast = store.archiveToast {
                     ArchiveToastView(toast: toast)
                         .id(toast.id)
@@ -36,6 +43,7 @@ struct ContentView: View {
                 StarPromptView()
             }
             .animation(.easeOut(duration: 0.25), value: store.archiveToast)
+            .animation(.easeOut(duration: 0.25), value: updates.toast)
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             if store.showQuickSwitcher {
@@ -58,6 +66,11 @@ struct ContentView: View {
             if let prompt = store.autoArchivePrompt {
                 AutoArchiveDialog(prompt: prompt)
                     .id(prompt.id)
+                    .transition(.opacity)
+            }
+            // BUB-39: the update window, over everything else.
+            if let dialog = updates.dialog {
+                UpdateDialogView(dialog: dialog)
                     .transition(.opacity)
             }
         }
