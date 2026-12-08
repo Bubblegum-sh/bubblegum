@@ -1,0 +1,133 @@
+# Publish release (BUB-39): runs when a draft from release.yml is published by hand, so the notes it
+# carries are the ones you approved.
+#
+#   1. appcast.xml for in-app updates: the published notes (the app's "What's new"), embedded and signed
+#      with SPARKLE_PRIVATE_KEY, uploaded to the release. The app reads releases/latest/download/appcast.xml,
+#      so pre-releases (never "latest") don't update anyone.
+#   2. The Homebrew tap: Casks/bubblegum.rb gets the new version and sha256 (not for pre-releases).
+#
+# Re-run for a published release (e.g. after fixing a secret): Actions › Publish release › Run workflow with its tag.
+#
+# Secrets:
+#   SPARKLE_PRIVATE_KEY   (release environment) EdDSA private key, `generate_keys -x key.txt`. Its public half is
+#                         SUPublicEDKey in Resources/Info.plist.
+#   HOMEBREW_TAP_TOKEN    fine-grained token, only Bubblegum-sh/homebrew-tap, Contents: read and write.
+#                         Without it only the tap update is skipped.
+#
+# Editing the notes after publishing doesn't change the appcast; re-run this workflow for that.
+name: Publish release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release, e.g. v0.8.0-alpha"
+        type: string
+        required: true
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Release
+        id: release
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,body > "$RUNNER_TEMP/release.json"
+          if [ "$(jq -r .isDraft "$RUNNER_TEMP/release.json")" = "true" ]; then
+            echo "::error::$TAG is still a draft. Publish it first."; exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$(jq -r .isPrerelease "$RUNNER_TEMP/release.json")" >> "$GITHUB_OUTPUT"
+          jq -r .body "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/notes.md"
+          echo "Notes:"; cat "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      # Sparkle's generate_appcast, the version the app links (Package.resolved), checksum-pinned.
+      - name: Appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.release.outputs.version }}
+          SPARKLE_VERSION: "2.10.1"
+          SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "::error::SPARKLE_PRIVATE_KEY is not set; the app couldn't verify this update"; exit 1
+          fi
+          if [ -z "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Resources/Info.plist 2>/dev/null)" ]; then
+            echo "::error::SUPublicEDKey in Resources/Info.plist is empty at $TAG; this build can't install updates"; exit 1
+          fi
+          RESOLVED="$(jq -r '.pins[] | select(.identity == "sparkle") | .state.version' Package.resolved)"
+          if [ "$RESOLVED" != "$SPARKLE_VERSION" ]; then
+            echo "::error::Package.resolved has Sparkle $RESOLVED; update SPARKLE_VERSION and SPARKLE_SHA256 here"; exit 1
+          fi
+          TOOLS="$RUNNER_TEMP/sparkle"
+          mkdir -p "$TOOLS"
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" -o "$TOOLS/sparkle.tar.xz"
+          echo "$SPARKLE_SHA256  $TOOLS/sparkle.tar.xz" | shasum -a 256 -c -
+          tar -xJf "$TOOLS/sparkle.tar.xz" -C "$TOOLS"
+
+          # One archive per appcast item; the .md next to it becomes its notes.
+          FEED="$RUNNER_TEMP/feed"
+          mkdir -p "$FEED"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Bubblegum-$VERSION.dmg" --dir "$FEED"
+          cp "$RUNNER_TEMP/notes.md" "$FEED/Bubblegum-$VERSION.md"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$TOOLS/bin/generate_appcast" --ed-key-file - --embed-release-notes \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            -o "$RUNNER_TEMP/appcast.xml" "$FEED"
+          cat "$RUNNER_TEMP/appcast.xml"
+          grep -q 'sparkle:edSignature=' "$RUNNER_TEMP/appcast.xml"
+          gh release upload "$TAG" "$RUNNER_TEMP/appcast.xml" --repo "$GITHUB_REPOSITORY" --clobber
+
+      # The SHA is of the DMG the release serves.
+      - name: Update Homebrew tap
+        if: steps.release.outputs.prerelease != 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set; the Homebrew tap was not updated to $VERSION."
+            exit 0
+          fi
+          DMG="Bubblegum-$VERSION.dmg"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DMG" --dir "$RUNNER_TEMP/dmg" --clobber
+          SHA="$(shasum -a 256 "$RUNNER_TEMP/dmg/$DMG" | awk '{print $1}')"
+
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/Bubblegum-sh/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+          CASK=Casks/bubblegum.rb
+          sed -i '' -E \
+            -e "s/^  version \".*\"$/  version \"${VERSION}\"/" \
+            -e "s/^  sha256 \".*\"$/  sha256 \"${SHA}\"/" \
+            "$CASK"
+          grep -q "^  version \"${VERSION}\"$" "$CASK" && grep -q "^  sha256 \"${SHA}\"$" "$CASK" \
+            || { echo "::error::Could not set version/sha256 in $CASK"; cat "$CASK"; exit 1; }
+          git diff
+          if git diff --quiet; then
+            echo "The tap is already at $VERSION."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "bubblegum $VERSION"
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          echo "::error::Could not push to the Homebrew tap."; exit 1

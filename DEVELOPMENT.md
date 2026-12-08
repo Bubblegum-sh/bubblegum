@@ -93,6 +93,12 @@ Leave the version empty to release what `AppVersion.version` already says. You c
 and push a tag (`git tag v0.7.0-alpha && git push origin v0.7.0-alpha`). The tag must equal `v` + `AppVersion.version`
 and point at a commit on `main`.
 
+The workflow ends with a **draft** release: nobody sees it yet. Open it under Releases, edit the notes (GitHub's
+generated list of merged PRs to start with; they are also the app's "What's new" window, see below) and press
+**Publish release**. That runs `.github/workflows/publish-release.yml`: it builds `appcast.xml` from the published
+notes, so in-app updates go out, and updates the Homebrew tap. To redo that for a published release (a changed secret,
+edited notes), run **Publish release** by hand with its tag.
+
 The release carries `Bubblegum-<version>.dmg` and `Bubblegum.dmg` (the README's download link, through
 `releases/latest`), each with a `.sha256`. Leave **pre-release** off: `releases/latest` skips pre-releases.
 
@@ -108,9 +114,11 @@ Bubblegum updates itself with [Sparkle 2](https://sparkle-project.org) (SwiftPM)
 window), **Automatic** (daily check, background download, installs when the app quits) or **Never** (no automatic
 checks). Bubblegum › Check for Updates… works in every mode.
 
-The feed is `appcast.xml` on the latest GitHub Release (`SUFeedURL` in `Resources/Info.plist`). The release workflow
-builds it with Sparkle's `generate_appcast`, signs it with the `SPARKLE_PRIVATE_KEY` secret and embeds the release
-notes (GitHub's generated notes; the window drops the "by @user in …" links and ticket prefixes). Sparkle compares
+The feed is `appcast.xml` on the latest GitHub Release (`SUFeedURL` in `Resources/Info.plist`). Publishing a release
+runs `publish-release.yml`, which builds it with Sparkle's `generate_appcast`, signs it with the `SPARKLE_PRIVATE_KEY`
+secret and embeds the release notes as published. "What's new" shows them as Markdown: `##` headings, `*`/`-`
+bullets, paragraphs, **bold**, `code` and links. From GitHub's generated lines it drops "by @user in …", ticket
+prefixes (`[BUB-34]:`), "What's Changed", "Full Changelog" and "New Contributors", so you can leave those in. Sparkle compares
 `CFBundleVersion`, so every release needs a higher build number; the workflow's bump does that.
 
 **Keys.** `SUPublicEDKey` in Info.plist is the public half; the private half exists only in the secret and in a backup
