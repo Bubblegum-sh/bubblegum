@@ -34,6 +34,12 @@ enum DebugSnapshot {
                 case "hints": store.shortcutHintsVisible = true
                 case "starprompt": store.starPrompt.debugShow(.prompt)
                 case "starthanks": store.starPrompt.debugShow(.thanks)
+                // BUB-38: the inactive-sessions modal (conditions skipped), then a button.
+                case "autoarchive": store.debugShowAutoArchivePrompt()
+                case "archivenow": store.archiveInactiveNow()
+                case "archivealways": store.archiveInactiveAlways()
+                case "archivenever": store.neverAskAboutInactive()
+                case "archiveundo": store.undoArchiveRun()
                 case "info": store.toggleSessionInfo()
                 case "newsession": store.showNewSessionSheet()
                 case "terminal":

@@ -25,8 +25,19 @@ struct ContentView: View {
                         .id(s.id)
                 }
             }
-            // BUB-26: non-modal, under any sheet that opens while it shows.
-            StarPromptView()
+            // BUB-26 star card and BUB-38 archive toast: non-modal, bottom-right, under any sheet
+            // that opens while they show.
+            VStack(alignment: .trailing, spacing: 12) {
+                if let toast = store.archiveToast {
+                    ArchiveToastView(toast: toast)
+                        .id(toast.id)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                StarPromptView()
+            }
+            .animation(.easeOut(duration: 0.25), value: store.archiveToast)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             if store.showQuickSwitcher {
                 QuickSwitcherView()
                     .transition(.opacity)
@@ -42,6 +53,11 @@ struct ContentView: View {
             }
             if let g = store.group(store.confirmDeleteGroupId) {
                 GroupDeleteDialog(group: g)
+                    .transition(.opacity)
+            }
+            if let prompt = store.autoArchivePrompt {
+                AutoArchiveDialog(prompt: prompt)
+                    .id(prompt.id)
                     .transition(.opacity)
             }
         }

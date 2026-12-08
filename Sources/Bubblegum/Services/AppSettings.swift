@@ -64,6 +64,23 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(newSessionPosition.rawValue, forKey: Keys.newSessionPosition) }
     }
 
+    // MARK: BUB-38 Inactive sessions
+
+    /// Ask me (the modal), Automatic or Never.
+    @Published var autoArchiveMode: AutoArchiveMode {
+        didSet { defaults.set(autoArchiveMode.rawValue, forKey: Keys.autoArchiveMode) }
+    }
+    /// "Inactive for more than": one of `AutoArchive.thresholdChoices` days.
+    @Published var autoArchiveDays: Int {
+        didSet { defaults.set(autoArchiveDays, forKey: Keys.autoArchiveDays) }
+    }
+    /// When to ask next and when Automatic last ran (not shown in Settings).
+    var autoArchiveState: AutoArchiveState {
+        didSet {
+            if let data = try? JSONEncoder().encode(autoArchiveState) { defaults.set(data, forKey: Keys.autoArchiveState) }
+        }
+    }
+
     // MARK: BUB-34 Dictation
 
     @Published var dictationEnabled: Bool {
@@ -128,6 +145,9 @@ final class AppSettings: ObservableObject {
         static let quickSessionFolder = "quickSessionFolder"
         static let defaultProvider = "defaultProvider"
         static let newSessionPosition = "newSessionPosition"
+        static let autoArchiveMode = "autoArchiveMode"
+        static let autoArchiveDays = "autoArchiveDays"
+        static let autoArchiveState = "autoArchiveState"
         static let dictationEnabled = "dictationEnabled"
         static let dictationShortcutMode = "dictationShortcutMode"
         static let dictationCodeWords = "dictationCodeWords"
@@ -146,6 +166,10 @@ final class AppSettings: ObservableObject {
         quickSessionFolder = folder.isEmpty ? Self.defaultQuickSessionFolder : folder
         defaultProvider = ProviderID(rawValue: defaults.string(forKey: Keys.defaultProvider) ?? "") ?? .claude
         newSessionPosition = NewSessionPosition(rawValue: defaults.string(forKey: Keys.newSessionPosition) ?? "") ?? .default
+        autoArchiveMode = AutoArchiveMode(rawValue: defaults.string(forKey: Keys.autoArchiveMode) ?? "") ?? .default
+        autoArchiveDays = AutoArchive.validThreshold(defaults.integer(forKey: Keys.autoArchiveDays))
+        autoArchiveState = defaults.data(forKey: Keys.autoArchiveState)
+            .flatMap { try? JSONDecoder().decode(AutoArchiveState.self, from: $0) } ?? AutoArchiveState()
         dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true
         dictationShortcutMode = DictationShortcutMode(rawValue: defaults.string(forKey: Keys.dictationShortcutMode) ?? "") ?? .hold
         dictationCodeWords = defaults.object(forKey: Keys.dictationCodeWords) as? Bool ?? true
