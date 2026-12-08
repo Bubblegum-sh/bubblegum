@@ -87,6 +87,8 @@ private struct GeneralSettingsPane: View {
 
             quickFolderRow(theme)
 
+            newSessionPositionRow(theme)
+
             preview(theme)
 
             Rectangle().fill(theme.borderC).frame(height: 1).padding(.horizontal, -28)
@@ -154,6 +156,31 @@ private struct GeneralSettingsPane: View {
             }
         }
         .onDisappear { settings.quickFolderMissing = false }
+    }
+
+    /// BUB-40: where a new session appears in its group (or Ungrouped).
+    private func newSessionPositionRow(_ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 16) {
+                Text("Add new sessions")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.text2)
+                    .frame(width: labelWidth, alignment: .leading)
+                Picker("Add new sessions", selection: $settings.newSessionPosition) {
+                    Text("At the top").tag(NewSessionPosition.top)
+                    Text("At the bottom").tag(NewSessionPosition.bottom)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            Text(settings.newSessionPosition == .top
+                 ? "Newest first: a new session appears at the top of its group."
+                 : "Default. A new session appears at the end of its group.")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, labelWidth + 16)
+        }
     }
 
     /// BUB-26: the version, and a link to star the repo on GitHub.

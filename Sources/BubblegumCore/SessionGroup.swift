@@ -40,6 +40,14 @@ public struct SessionGroup: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+/// BUB-40: where a new session goes in its group (or Ungrouped).
+public enum NewSessionPosition: String, CaseIterable, Sendable {
+    case top, bottom
+
+    /// Today's behaviour: new sessions go at the end.
+    public static let `default` = NewSessionPosition.bottom
+}
+
 // MARK: - Naming
 
 public enum GroupNaming {
@@ -85,6 +93,20 @@ public enum GroupOps {
     /// Order value that puts a session at the end of a group.
     public static func nextOrder(in groupId: UUID?, sessions: [Session]) -> Int {
         (sessions.filter { $0.groupId == groupId }.map(\.order).max() ?? -1) + 1
+    }
+
+    /// Order value that puts a session at the start of a group (may go below zero).
+    public static func firstOrder(in groupId: UUID?, sessions: [Session]) -> Int {
+        (sessions.filter { $0.groupId == groupId }.map(\.order).min() ?? 1) - 1
+    }
+
+    /// BUB-40: order value for a new session in a group, at the top or the bottom.
+    /// Existing sessions keep their order values.
+    public static func newOrder(in groupId: UUID?, at position: NewSessionPosition, sessions: [Session]) -> Int {
+        switch position {
+        case .top: return firstOrder(in: groupId, sessions: sessions)
+        case .bottom: return nextOrder(in: groupId, sessions: sessions)
+        }
     }
 
     /// Adds a group at the end of the group list. The name must already be validated.
