@@ -70,6 +70,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(after: .help) {
+            Button("Welcome to Bubblegum") { store.openWelcome() }
             Divider()
             Button("Star Bubblegum on GitHub…") { starPrompt.openGitHub() }
         }

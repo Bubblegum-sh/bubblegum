@@ -68,6 +68,11 @@ struct ContentView: View {
                     .id(prompt.id)
                     .transition(.opacity)
             }
+            // BUB-41: over everything, the first thing a new user sees.
+            if store.showWelcome {
+                WelcomeView()
+                    .transition(.opacity)
+            }
             // BUB-39: the update window, over everything else.
             if let dialog = updates.dialog {
                 UpdateDialogView(dialog: dialog)

@@ -11,11 +11,37 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// UNUserNotificationCenter needs a real app bundle; it traps when run as a bare executable.
     private let available = Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
 
-    func setUp() {
+    /// `requestPermission` false on the first launch: the welcome window's Allow… asks instead
+    /// (BUB-41). Once the user has answered, asking again shows nothing.
+    func setUp(requestPermission: Bool = true) {
         guard available else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        if requestPermission {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        }
+    }
+
+    /// BUB-41: the macOS notification permission. nil when notifications are unavailable (a bare
+    /// executable, not the app bundle).
+    func permission() async -> UNAuthorizationStatus? {
+        guard available else { return nil }
+        return await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// Shows the macOS permission prompt (only the first time) and returns the resulting status.
+    func requestPermission() async -> UNAuthorizationStatus? {
+        guard available else { return nil }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        return await permission()
+    }
+
+    /// System Settings › Notifications › Bubblegum, for a permission turned off there.
+    func openSystemSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func post(_ alert: SessionAlert) {
