@@ -68,6 +68,11 @@ final class SessionStore: ObservableObject {
     @Published private(set) var settingsOpenRequest = 0
     /// Incremented to ask the terminal host to take keyboard focus (T-2).
     @Published private(set) var terminalFocusRequest = 0
+    /// BUB-41: the welcome window, and the step it shows.
+    @Published private(set) var showWelcome = false
+    @Published var welcomeStep: WelcomeStep = .welcome
+    /// The hooks sheet waits until the welcome window closes.
+    private var hookSheetAfterWelcome = false
     /// BUB-38: the "N sessions inactive" modal, when shown.
     @Published private(set) var autoArchivePrompt: AutoArchivePrompt?
     /// BUB-38: the bottom-right toast after an archive run (or "We won’t ask again").
@@ -137,7 +142,12 @@ final class SessionStore: ObservableObject {
         terminals.onTitle = { [weak self] id, title in self?.titleChanged(id, title: title) }
         terminals.onAgentStatus = { [weak self] id, status in self?.agentStatusReported(id, status) }
         notifier.onOpen = { [weak self] id in self?.select(id, focusTerminal: true) }
-        notifier.setUp()
+        // BUB-41: on the first launch the welcome window asks for notifications (step 3).
+        let hookKey = "didOfferHookInstall"
+        let firstLaunch = Welcome.shouldShowAtLaunch(seen: settings.welcomeSeen, hasSessions: !sessions.isEmpty,
+                                                     wasOfferedHooks: UserDefaults.standard.bool(forKey: hookKey))
+        notifier.setUp(requestPermission: !firstLaunch)
+        if firstLaunch { openWelcome() }
 
         // Views read provider state through the store (default fallback, row prefix, footer).
         providers.objectWillChange
@@ -172,10 +182,10 @@ final class SessionStore: ObservableObject {
         checkFolders()
 
         refreshHookState()
-        let key = "didOfferHookInstall"
-        if !hooksInstalled && !UserDefaults.standard.bool(forKey: key) {
-            UserDefaults.standard.set(true, forKey: key)
-            showHookSheet = true
+        if !hooksInstalled && !UserDefaults.standard.bool(forKey: hookKey) {
+            UserDefaults.standard.set(true, forKey: hookKey)
+            // Never on top of the welcome window: it comes once that closes.
+            if showWelcome { hookSheetAfterWelcome = true } else { showHookSheet = true }
         }
 
         if let id = selectedId { open(id) }
@@ -554,6 +564,37 @@ final class SessionStore: ObservableObject {
     func cancelRename() {
         renamingId = nil
         terminalFocusRequest += 1
+    }
+
+    // MARK: Welcome (BUB-41)
+
+    /// First launch, or Help › Welcome to Bubblegum. Marked as seen right away, so Skip setup,
+    /// Esc or quitting don't bring it back.
+    func openWelcome() {
+        showNewSession = false
+        showQuickSwitcher = false
+        welcomeStep = .welcome
+        showWelcome = true
+        settings.welcomeSeen = true
+        providers.refresh()
+        // Keys go to the welcome window, not a terminal.
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    /// Skip setup, Esc, or Start first session (`startSession`): close, then the hooks sheet
+    /// if it was waiting, then the New session window.
+    func closeWelcome(startSession: Bool) {
+        guard showWelcome else { return }
+        showWelcome = false
+        if hookSheetAfterWelcome {
+            hookSheetAfterWelcome = false
+            showHookSheet = true
+        }
+        if startSession {
+            showNewSessionSheet()
+        } else {
+            terminalFocusRequest += 1
+        }
     }
 
     // MARK: Inactive sessions (BUB-38)
@@ -1012,7 +1053,7 @@ final class SessionStore: ObservableObject {
     /// A sheet, switcher or name field has the keyboard (BUB-34: ⌥Space is left to it).
     var hasModalUI: Bool {
         showNewSession || showQuickSwitcher || groupSheet != nil || confirmDeleteGroupId != nil
-            || renamingId != nil || renamingGroupId != nil || showHookSheet || autoArchivePrompt != nil
+            || renamingId != nil || renamingGroupId != nil || showHookSheet || autoArchivePrompt != nil || showWelcome
             || updateDialogVisible
     }
 
@@ -1147,7 +1188,7 @@ final class SessionStore: ObservableObject {
     private func turnFinished() {
         let blocked = showNewSession || showQuickSwitcher || showHookSheet || groupSheet != nil
             || confirmDeleteGroupId != nil || confirmRestartId != nil || confirmDeleteId != nil
-            || errorMessage != nil || infoSessionId != nil || autoArchivePrompt != nil
+            || errorMessage != nil || infoSessionId != nil || autoArchivePrompt != nil || showWelcome
         starPrompt.turnFinished(blocked: blocked)
     }
 

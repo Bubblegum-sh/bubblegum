@@ -84,6 +84,11 @@ final class AppSettings: ObservableObject {
     // MARK: BUB-39 Updates
 
     /// Install updates: Ask me (the update window), Automatic or Never. `UpdateController` applies it to Sparkle.
+    /// BUB-41: the welcome window was shown (also set after Skip setup or Esc).
+    var welcomeSeen: Bool {
+        didSet { defaults.set(welcomeSeen, forKey: Keys.welcomeSeen) }
+    }
+
     @Published var updateMode: UpdateMode {
         didSet { defaults.set(updateMode.rawValue, forKey: Keys.updateMode) }
     }
@@ -162,6 +167,7 @@ final class AppSettings: ObservableObject {
         static let autoArchiveDays = "autoArchiveDays"
         static let autoArchiveState = "autoArchiveState"
         static let updateMode = "updateMode"
+        static let welcomeSeen = "welcomeSeen"
         static let updateReminder = "updateReminder"
         static let dictationEnabled = "dictationEnabled"
         static let dictationShortcutMode = "dictationShortcutMode"
@@ -186,6 +192,7 @@ final class AppSettings: ObservableObject {
         autoArchiveState = defaults.data(forKey: Keys.autoArchiveState)
             .flatMap { try? JSONDecoder().decode(AutoArchiveState.self, from: $0) } ?? AutoArchiveState()
         updateMode = UpdateMode(rawValue: defaults.string(forKey: Keys.updateMode) ?? "") ?? .default
+        welcomeSeen = defaults.bool(forKey: Keys.welcomeSeen)
         updateReminder = defaults.data(forKey: Keys.updateReminder)
             .flatMap { try? JSONDecoder().decode(UpdateReminder.self, from: $0) } ?? UpdateReminder()
         dictationEnabled = defaults.object(forKey: Keys.dictationEnabled) as? Bool ?? true

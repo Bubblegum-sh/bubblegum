@@ -34,6 +34,11 @@ enum DebugSnapshot {
                 case "hints": store.shortcutHintsVisible = true
                 case "starprompt": store.starPrompt.debugShow(.prompt)
                 case "starthanks": store.starPrompt.debugShow(.thanks)
+                // BUB-41: the welcome window and its steps.
+                case "welcome": store.openWelcome()
+                case "welcomenext": if let next = store.welcomeStep.next { store.welcomeStep = next }
+                case "welcomeskip": store.closeWelcome(startSession: false)
+                case "welcomestart": store.closeWelcome(startSession: true)
                 // BUB-38: the inactive-sessions modal (conditions skipped), then a button.
                 case "autoarchive": store.debugShowAutoArchivePrompt()
                 case "archivenow": store.archiveInactiveNow()
