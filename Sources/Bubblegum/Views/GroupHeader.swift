@@ -145,7 +145,7 @@ struct GroupMenuItems: View {
                 Label {
                     Text(c.name)
                 } icon: {
-                    Image(nsImage: swatchImage(theme.groupColor(c)))
+                    Image(nsImage: MenuIcon.swatch(theme.groupColor(c)))
                 }
                 .tag(c)
             }
@@ -165,17 +165,6 @@ struct GroupMenuItems: View {
         Binding(get: { store.group(group.id)?.color ?? group.color },
                 set: { store.setGroupColor(group.id, $0) })
     }
-}
-
-/// Coloured rounded square for menus (NSMenu draws SwiftUI shapes as templates, losing colour).
-func swatchImage(_ color: NSColor, size: CGFloat = 12) -> NSImage {
-    let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-        color.setFill()
-        NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: size / 4, yRadius: size / 4).fill()
-        return true
-    }
-    image.isTemplate = false
-    return image
 }
 
 /// Fixed "Ungrouped · N" heading. No menu; clicking toggles collapse like a group heading,
