@@ -90,8 +90,17 @@ public enum Git {
 
     struct Output { var status: Int32; var out: String; var err: String }
 
-    static func run(_ args: [String], in directory: String) -> Output? {
+    /// Overrides for the repo's own config, so a folder with a planted `.git/config` can't run a
+    /// command just by being selected: the status poll runs every few seconds without the user
+    /// asking. `core.fsmonitor` is a command git runs on `status`; hooks are left on only for
+    /// what the user starts (switching branches), where they expect `post-checkout` to run.
+    static func safetyOptions(hooks: Bool) -> [String] {
+        ["-c", "core.fsmonitor=false"] + (hooks ? [] : ["-c", "core.hooksPath=/dev/null"])
+    }
+
+    static func run(_ args: [String], in directory: String, hooks: Bool = false) -> Output? {
         guard let git = executable else { return nil }
+        let args = safetyOptions(hooks: hooks) + args
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_OPTIONAL_LOCKS"] = "0" // don't fight Claude's own git commands for index.lock
@@ -158,11 +167,11 @@ public enum Git {
     public static func switchTo(_ branch: GitBranch, localNames: Set<String>, in directory: String) throws {
         let args: [String]
         if !branch.isRemote || localNames.contains(branch.localName) {
-            args = ["switch", branch.localName]
+            args = ["switch", "--end-of-options", branch.localName]
         } else {
-            args = ["switch", "--track", branch.name]
+            args = ["switch", "--track", "--end-of-options", branch.name]
         }
-        try check(run(args, in: directory))
+        try check(run(args, in: directory, hooks: true))
     }
 
     /// Creates `name` from HEAD and switches to it.
@@ -170,7 +179,7 @@ public enum Git {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw GitError("Enter a branch name.") }
         try check(run(["check-ref-format", "--branch", name], in: directory), fallback: "“\(name)” isn’t a valid branch name.")
-        try check(run(["switch", "-c", name], in: directory))
+        try check(run(["switch", "-c", name], in: directory, hooks: true))
     }
 
     private static func check(_ r: Output?, fallback: String? = nil) throws {
