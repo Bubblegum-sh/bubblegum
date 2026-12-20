@@ -18,20 +18,9 @@ final class TFTerminalView: LocalProcessTerminalView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return false }
-        send(txt: urls.map { Self.shellEscape($0.path) }.joined(separator: " ") + " ")
+        send(txt: urls.map { LaunchCommand.dropPath($0.path) }.joined(separator: " ") + " ")
         window?.makeFirstResponder(self)
         return true
-    }
-
-    /// Backslash-escapes characters the shell treats specially, like Terminal.app does.
-    static func shellEscape(_ path: String) -> String {
-        let special = Set(" \t\n\\'\"`$&|;<>()[]{}*?!#~=%^")
-        var out = ""
-        for ch in path {
-            if special.contains(ch) { out.append("\\") }
-            out.append(ch)
-        }
-        return out
     }
 }
 

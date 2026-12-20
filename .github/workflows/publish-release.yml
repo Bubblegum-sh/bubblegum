@@ -55,9 +55,10 @@ jobs:
           jq -r .body "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/notes.md"
           echo "Notes:"; cat "$RUNNER_TEMP/notes.md"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
+          persist-credentials: false
 
       # Sparkle's generate_appcast, the version the app links (Package.resolved), checksum-pinned.
       - name: Appcast

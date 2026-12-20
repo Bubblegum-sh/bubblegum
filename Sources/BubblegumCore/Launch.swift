@@ -20,6 +20,38 @@ public enum LaunchCommand {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    /// A path dropped onto a terminal, typed in as it would be in Terminal.app: shell
+    /// metacharacters get a backslash. A name with control characters (APFS allows `\r`,
+    /// ESC, …) is written as `$'…'` with those characters spelled out, so none of them
+    /// reaches the PTY: a raw `\r` would end the line and run the rest of the name.
+    public static func dropPath(_ path: String) -> String {
+        if path.unicodeScalars.contains(where: isControl) {
+            var out = "$'"
+            for s in path.unicodeScalars {
+                switch s {
+                case "\\": out += "\\\\"
+                case "'": out += "\\'"
+                case _ where s.value < 0x80 && isControl(s): out += String(format: "\\x%02x", s.value)
+                case _ where isControl(s): out += String(format: "\\u%04x", s.value)
+                default: out.unicodeScalars.append(s)
+                }
+            }
+            return out + "'"
+        }
+        let special = Set(" \t\n\\'\"`$&|;<>()[]{}*?!#~=%^")
+        var out = ""
+        for ch in path {
+            if special.contains(ch) { out.append("\\") }
+            out.append(ch)
+        }
+        return out
+    }
+
+    /// C0 and C1 controls and DEL.
+    private static func isControl(_ s: Unicode.Scalar) -> Bool {
+        s.value < 0x20 || (0x7F...0x9F).contains(s.value)
+    }
+
     /// Ids we pass on the command line: UUID-like tokens only, so nothing odd reaches the shell
     /// even quoted. Codex accepts a session name too, but we only ever store its UUID.
     static func isSafeId(_ id: String) -> Bool {

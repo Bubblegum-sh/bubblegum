@@ -296,7 +296,10 @@ extension UpdateController: SPUUserDriver {
         relaunchWhenFound = false
         if appcastItem.isInformationOnlyUpdate {
             reply(.dismiss)
-            if state.userInitiated, let url = appcastItem.infoURL { NSWorkspace.shared.open(url) }
+            // Only a web page: the feed shouldn't be able to open a file or another app's URL scheme.
+            if state.userInitiated, let url = appcastItem.infoURL, url.scheme?.lowercased() == "https" {
+                NSWorkspace.shared.open(url)
+            }
             return
         }
         // A background check doesn't bring back a version put off with × today.
